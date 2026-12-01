@@ -76,10 +76,10 @@ adapter code — inference-time dependencies are `onnxruntime`, `numpy`,
 
 ## Weight-license policy
 
-Read [docs/converting.md](docs/converting.md) for the distributable vs
-local-only classification. Do not push weights to HF if the upstream license
-does not permit redistribution — the export script enforces this via
-`write_manifest(..., distributable=False)` / `push_models` refusal.
+Read [docs/converting.md](docs/converting.md#weight-license-policy-publish-with-the-license-stated).
+Every export goes to a public `voiceclonnx/<engine>` HF repo. The model card
+states the upstream weight licence. `push_models` prints the licence and refuses
+no export.
 
 ## Commit style
 
