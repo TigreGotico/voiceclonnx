@@ -95,4 +95,17 @@ The codec splits speech into separate parts, for example content and timbre. The
 
 ## Weight licences
 
-Each engine downloads its ONNX models from a public `voiceclonnx/<engine>` repo on Hugging Face, at a pinned revision. The `license` field of each repo card names the upstream weight licence. `voiceclonnx/cosyvoice` has no `license` field; its upstream weights are Apache-2.0. Whether a licence fits a use case is the user's decision. [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated) gives the policy.
+Each engine downloads its ONNX models from a public `voiceclonnx/<engine>` repo on Hugging Face, at a pinned revision. The `license` field of each repo card names the upstream weight licence. The repos hold no upstream LICENSE file. `voiceclonnx/cosyvoice` has no card and no `license` field. Whether a licence fits a use case is the user's decision. [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated) gives the policy.
+
+| Engine | Upstream licence | Upstream source |
+|--------|------------------|-----------------|
+| `bicodec` | CC BY-NC-SA 4.0 | [SparkAudio/Spark-TTS-0.5B](https://huggingface.co/SparkAudio/Spark-TTS-0.5B) card |
+| `chatterbox` | MIT | [resemble-ai/chatterbox LICENSE](https://github.com/resemble-ai/chatterbox/blob/master/LICENSE) |
+| `cosyvoice` | Apache-2.0 | [FunAudioLLM/CosyVoice-300M](https://huggingface.co/FunAudioLLM/CosyVoice-300M) card |
+| `facodec` | Apache-2.0 | [amphion/naturalspeech3_facodec](https://huggingface.co/amphion/naturalspeech3_facodec) card |
+| `focalcodec` | Apache-2.0 | [lucadellalib/focalcodec LICENSE](https://github.com/lucadellalib/focalcodec/blob/main/LICENSE) |
+| `knnvc` | MIT | [bshall/knn-vc LICENSE](https://github.com/bshall/knn-vc/blob/master/LICENSE) |
+| `lscodec` | MIT | [X-LANCE/LSCodec-Inference LICENSE](https://github.com/X-LANCE/LSCodec-Inference/blob/main/LICENSE) |
+| `openvoice` | MIT | [myshell-ai/OpenVoice LICENSE](https://github.com/myshell-ai/OpenVoice/blob/main/LICENSE) |
+| `rvc` | MIT (ContentVec), Apache-2.0 (RMVPE) | [contentvec LICENSE](https://github.com/auspicious3000/contentvec/blob/main/LICENSE), [RMVPE LICENSE](https://github.com/Dream-High/RMVPE/blob/main/LICENSE) |
+| `triaan` | MIT | [winddori2002/TriAAN-VC LICENSE](https://github.com/winddori2002/TriAAN-VC/blob/main/LICENSE) |

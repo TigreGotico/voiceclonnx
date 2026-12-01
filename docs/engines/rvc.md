@@ -8,7 +8,7 @@ verify: python scripts/check_engine_page.py rvc
 **Sample rate:** 40 kHz by default, or 48 kHz from the voice model metadata
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** available for base models (ContentVec + RMVPE); per-voice model is user-supplied
-**License:** MIT (base models)
+**License:** MIT (ContentVec) and Apache-2.0 (RMVPE) base models
 **Model:** [voiceclonnx/rvc](https://huggingface.co/voiceclonnx/rvc)
 
 ---
@@ -50,8 +50,15 @@ The adapter lazy-loads and caches the `net_g` corresponding to each
 
 ## Model and license
 
-**MIT.** The base models are `contentvec_768l12.onnx` and `rmvpe.onnx`, with
+The base models are `contentvec_768l12.onnx` and `rmvpe.onnx`, with
 the INT8 files `contentvec_768l12_q8.onnx` and `rmvpe_q8.onnx`.
+
+| Model | Upstream licence |
+|-------|------------------|
+| ContentVec | MIT ([auspicious3000/contentvec](https://github.com/auspicious3000/contentvec/blob/main/LICENSE)) |
+| RMVPE | Apache-2.0 ([Dream-High/RMVPE](https://github.com/Dream-High/RMVPE/blob/main/LICENSE)) |
+
+The checkpoints come from [Politrees/RVC_resources](https://huggingface.co/Politrees/RVC_resources), whose card gives `mit`.
 
 Per-voice `.onnx` models are user-supplied (community `.pth` models
 converted to ONNX, see below).

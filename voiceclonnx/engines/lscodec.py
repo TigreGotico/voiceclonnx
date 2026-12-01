@@ -18,9 +18,8 @@ Pipeline (pure onnxruntime + numpy, zero torch at runtime):
 4. **CTXVEC2WAV vocoder** (``lscodec_vocoder.onnx``) — VQ sequence + prompt
    features → 24 kHz waveform.
 
-Verified: the ONNX pipeline reproduces the upstream torch reference (speaker
-embedding cosine ≈ 0.97) and transfers the target voice (target-similarity
-≈ 0.54, well above the no-conversion floor).  See demo/SPEAKER_SIMILARITY.md.
+demo/SPEAKER_SIMILARITY.md gives the speaker similarity, and docs/QUANTS.md
+gives the WER.
 
 References
 ----------

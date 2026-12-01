@@ -56,14 +56,14 @@ voiceclonnx list
 | Engine | Family | Output rate | Weights licence |
 |--------|--------|-------------|-----------------|
 | [`bicodec`](docs/engines/bicodec.md) | Factorized codec | 16 kHz | CC BY-NC-SA 4.0 |
-| [`chatterbox`](docs/engines/chatterbox.md) | Codec LM, VC path only | 24 kHz | Apache-2.0 |
+| [`chatterbox`](docs/engines/chatterbox.md) | Codec LM, VC path only | 24 kHz | MIT |
 | [`cosyvoice`](docs/engines/cosyvoice.md) | Flow matching | 22.05 kHz | Apache-2.0 |
 | [`facodec`](docs/engines/facodec.md) | Factorized codec | 16 kHz | Apache-2.0 |
 | [`focalcodec`](docs/engines/focalcodec.md) | kNN feature swap | 16 kHz | Apache-2.0 |
 | [`knnvc`](docs/engines/knnvc.md) | kNN feature swap | 16 kHz | MIT |
 | [`lscodec`](docs/engines/lscodec.md) | Speaker-decoupled codec | 24 kHz | MIT |
 | [`openvoice`](docs/engines/openvoice.md) | Tone-color transfer | 22.05 kHz | MIT |
-| [`rvc`](docs/engines/rvc.md) | Any-to-one (voice model) | 40 or 48 kHz | MIT (base models) |
+| [`rvc`](docs/engines/rvc.md) | Any-to-one (voice model) | 40 or 48 kHz | MIT and Apache-2.0 (base models) |
 | [`triaan`](docs/engines/triaan.md) | Attention normalization | 16 kHz | MIT |
 
 `bicodec` weights are non-commercial. `rvc` takes a voice model (`.onnx`) as the reference, not an audio clip.

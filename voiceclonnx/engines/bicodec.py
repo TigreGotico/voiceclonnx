@@ -163,7 +163,7 @@ def _extract_features_chunked(
 ) -> np.ndarray:
     """Run wav2vec2_encoder on *wav* in overlapping chunks.
 
-    BiCodec's Wav2Vec2 encoder (300 MB+) degrades on long sequences as an
+    BiCodec's Wav2Vec2 encoder degrades on long sequences as an
     ONNX model; processing in 2-second chunks (0.25 s overlap) avoids the
     quality degradation pattern common to large WavLM/Wav2Vec2-based encoders.
 
