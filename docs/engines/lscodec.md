@@ -1,29 +1,25 @@
 # Engine: lscodec
+<!-- agent-hint
+covers: the lscodec engine: architecture, config keys, models, licence, examples
+verify: python scripts/check_engine_page.py lscodec
+-->
 
 **Family:** Speaker-decoupled discrete codec
 **Sample rate:** 24 kHz
-**WER:** ~35% (moderate; content is intelligible but the 50 Hz / 300-token
-bitrate degrades some words)
-**Speaker similarity:** **~0.54** (best in class, see
-[demo/SPEAKER_SIMILARITY.md](../../demo/SPEAKER_SIMILARITY.md))
-**INT8:** available (`quantized=True`)
+**WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
+**Speaker similarity:** [demo/SPEAKER_SIMILARITY.md](../../demo/SPEAKER_SIMILARITY.md)
+**INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** MIT (LSCodec code; WavLM-Large MIT)
 **Model:** [voiceclonnx/lscodec](https://huggingface.co/voiceclonnx/lscodec)
 
 ---
-
-> **Strong timbre, moderate intelligibility.** LSCodec prioritises voice
-> identity over transcription: it transfers the **target voice** better than any
-> other any-to-any engine here (cosine ≈ 0.54 against a no-conversion baseline of
-> 0.09), at the cost of moderate WER. Reach for it when *who is speaking* matters
-> more than perfect transcription.
 
 ## Overview
 
 LSCodec (Guo et al., Interspeech 2025) is a low-bitrate discrete speech codec
 trained with **speaker decoupling** as a primary objective. Its discrete
 content space is speaker-agnostic by design, which makes voice conversion
-direct and high-fidelity for timbre: encode the source to speaker-agnostic
+direct: encode the source to speaker-agnostic
 tokens, then resynthesize conditioned on the target speaker.
 
 ## How it works
@@ -43,21 +39,18 @@ All of these run via onnxruntime, with no torch at runtime.
 
 ## Verification
 
-The ONNX pipeline reproduces the upstream PyTorch reference (speaker-embedding
-cosine ≈ **0.97** ONNX↔torch) and transfers the target voice (target-similarity
-≈ 0.54, source-similarity ≈ 0.19). Component parity vs torch: encoder max_abs
-6e-3, WavLM 5e-4, vocoder 6e-6.
+`conversion/parity.py` compares each exported ONNX graph with the upstream
+PyTorch model.
 
 ## Config / params
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models (~154 MB vs ~555 MB fp32). fp32 is the supported quality path |
+| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. fp32 is the supported quality path |
 
 ## INT8 note
 
-INT8 weights are provided for all three models. fp32 is recommended for
-best quality. See [QUANTS.md](../QUANTS.md).
+INT8 weights are provided for all three models. The INT8 WER is higher than the fp32 WER. See [QUANTS.md](../QUANTS.md).
 
 ## CLI example
 

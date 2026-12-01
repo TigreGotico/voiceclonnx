@@ -1,9 +1,13 @@
 # Engine: cosyvoice
+<!-- agent-hint
+covers: the cosyvoice engine: architecture, config keys, models, licence, examples
+verify: python scripts/check_engine_page.py cosyvoice
+-->
 
 **Family:** Flow-matching
 **Sample rate:** 22050 Hz
-**WER:** 8%
-**INT8:** ⚠ degrades; see [QUANTS.md](../QUANTS.md)
+**WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
+**INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** Apache-2.0
 **Model:** [voiceclonnx/cosyvoice](https://huggingface.co/voiceclonnx/cosyvoice)
 
@@ -16,7 +20,6 @@ conversion via a non-autoregressive flow-matching pipeline. The autoregressive
 LLM used for TTS is bypassed entirely; only the speech tokenizer, speaker
 encoder, flow encoder/decoder, and HiFiGAN vocoder are used.
 
-CPU RTF: ~0.71×.
 
 ## How it works
 
@@ -46,22 +49,13 @@ the 80-d flow conditioning space without the full flow model.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `quantized` | `bool` | `False` | Load INT8 models. **Not recommended**: see [QUANTS.md](../QUANTS.md). |
-| `ode_steps` | `int` | `10` | ODE Euler steps for the flow decoder. Fewer steps = faster but may add metallic artefacts. Range: 5-30. |
+| `ode_steps` | `int` | `10` | ODE Euler steps for the flow decoder. Fewer steps run in less time and can add metallic artefacts. |
 
 ## Model and license
 
 Upstream: `FunAudioLLM/CosyVoice-300M` (Apache-2.0).
 Training corpus Emilia is CC-BY-NC-4.0, which does not constrain the model weights.
 
-| File | fp32 | INT8 |
-|------|------|------|
-| `speech_tokenizer_v1.onnx` | 499 MB | not quantized |
-| `campplus.onnx` | 27 MB | not quantized |
-| `flow_decoder.onnx` | 314 MB | 82 MB |
-| `flow_encoder.onnx` | 108 MB | 42 MB |
-| `hifigan_f0_source.onnx` | 13 MB | 3 MB |
-| `hifigan_backbone.onnx` | 66 MB | 25 MB |
-| `spk_proj.npz` | ~120 KB | not quantized |
 
 ## Sample rate
 
@@ -76,8 +70,7 @@ See [QUANTS.md](../QUANTS.md).
 
 ## WER
 
-**8%**: measured with faster-whisper `base.en` on demo clips.
-See [demo/VERIFICATION.md](../../demo/VERIFICATION.md).
+The word error rate of each demo clip is in [demo/VERIFICATION.md](../../demo/VERIFICATION.md). `demo/verify_demos.py` writes that page with faster-whisper `base.en`.
 
 ## CLI example
 
@@ -107,11 +100,11 @@ cloner = VoiceCloner(engine="cosyvoice", ode_steps=5)
 source and reference. Very short clips (under 0.5 s) may yield degraded
 output, because the speech tokenizer expects at least about 25 tokens.
 
-**ODE artefacts.** `ode_steps=5` is about 2x faster but may introduce
+**ODE artefacts.** `ode_steps=5` runs in less time but can add
 metallic artefacts on complex prosody. The default `ode_steps=10` is
 recommended for CPU.
 
-**First run is slow.** About 1.1 GB downloads from HF Hub on first use and
+**First run is slow.** The models download from HF Hub on first use and
 is cached in `~/.cache/huggingface/hub`.
 
 ## References

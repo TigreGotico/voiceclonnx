@@ -1,9 +1,13 @@
 # Engine: facodec
+<!-- agent-hint
+covers: the facodec engine: architecture, config keys, models, licence, examples
+verify: python scripts/check_engine_page.py facodec
+-->
 
 **Family:** Factorized codec
 **Sample rate:** 16 kHz
-**WER:** 0%
-**INT8:** available (slight quality cost)
+**WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
+**INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** Apache-2.0
 **Model:** [voiceclonnx/facodec](https://huggingface.co/voiceclonnx/facodec)
 
@@ -18,7 +22,6 @@ and acoustic detail. Voice conversion is zero-shot: encode source and reference,
 swap only the timbre component from the reference, decode the combination.
 No per-speaker fine-tuning required.
 
-**Recommended as the default engine for highest quality (0% WER).**
 
 ## How it works
 
@@ -47,20 +50,12 @@ The prosody mel (step 3) is computed in pure numpy: a standard STFT mel
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. Footprint drops from ~156 MB to ~69 MB, at a slight quality cost. |
+| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. |
 
 ## Model and license
 
 **Apache-2.0.** Upstream: NaturalSpeech 3 / Amphion.
 
-| File | fp32 | INT8 |
-|------|------|------|
-| `facodec_encoder.onnx` | included | included |
-| `facodec_timbre.onnx` | included | included |
-| `facodec_quantize.onnx` | included | included |
-| `facodec_decoder.onnx` | included | included |
-
-Total: ~156 MB fp32 / ~69 MB INT8.
 
 ## Sample rate
 
@@ -68,13 +63,11 @@ Total: ~156 MB fp32 / ~69 MB INT8.
 
 ## INT8 note
 
-`quantized=True` reduces footprint from ~156 MB to ~69 MB. Slight quality
-degradation expected. See [QUANTS.md](../QUANTS.md) for the WER comparison.
+`quantized=True` loads the smaller INT8 models. See [QUANTS.md](../QUANTS.md) for the WER comparison.
 
 ## WER
 
-**0%**: perfectly intelligible on demo clips.
-See [demo/VERIFICATION.md](../../demo/VERIFICATION.md).
+The word error rate of each demo clip is in [demo/VERIFICATION.md](../../demo/VERIFICATION.md). `demo/verify_demos.py` writes that page with faster-whisper `base.en`.
 
 ## CLI example
 
@@ -112,4 +105,4 @@ cached in `~/.cache/huggingface/hub`.
 - Upstream: [amphion/Amphion](https://github.com/open-mmlab/Amphion)
 
 ---
-[Home](../index.md) · [openvoice →](openvoice.md)
+[← converting](../converting.md) · [Home](../index.md) · [openvoice →](openvoice.md)
