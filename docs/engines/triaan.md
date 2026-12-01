@@ -40,6 +40,7 @@ ParallelWaveGAN vocoder. Each inference call uses three ONNX components.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. |
+| `model_dir` | `str \| None` | `None` | Load the model files from this local directory. The Hub is not called, and a missing file raises `FileNotFoundError`. |
 
 ## Model and license
 
