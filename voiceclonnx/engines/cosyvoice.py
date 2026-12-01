@@ -24,9 +24,6 @@ is split at the STFT boundary; STFT and ISTFT are implemented in pure numpy usin
 the same parameters as CosyVoice (n_fft=16, hop_len=4, Hann window).  Parity vs
 torch is verified at export time (STFT max_abs ≤ 1.4e-6, ISTFT roundtrip ≤ 5e-3).
 
-CPU RTF
--------
-Measured at ~0.71× on a standard laptop CPU — comfortably under the 5× gate.
 No GPU required; no PyTorch at inference time.
 
 ONNX artifacts
@@ -691,7 +688,7 @@ register_engine(
             "6-block Conformer flow encoder → mu (80-d); "
             "flow-matching ODE decoder (10 Euler steps) → 80-bin mel; "
             "HiFiGAN NSF vocoder → 22050 Hz waveform. "
-            "No autoregressive LLM. CPU RTF ~0.71×. "
+            "No autoregressive LLM. "
             "ONNX artifacts from voiceclonnx/cosyvoice. "
             "(FunAudioLLM/CosyVoice-300M, Apache-2.0)"
         ),

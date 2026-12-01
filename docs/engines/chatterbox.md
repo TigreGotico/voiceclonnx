@@ -8,7 +8,7 @@ verify: python scripts/check_engine_page.py chatterbox
 **Sample rate:** 24 kHz
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
-**License:** Apache-2.0
+**License:** MIT ([upstream LICENSE](https://github.com/resemble-ai/chatterbox/blob/master/LICENSE))
 **Model:** [voiceclonnx/chatterbox](https://huggingface.co/voiceclonnx/chatterbox), exported from [onnx-community/chatterbox-onnx](https://huggingface.co/onnx-community/chatterbox-onnx)
 
 ---
@@ -41,8 +41,10 @@ conditioning path do not run, so there is no token generation loop.
 
 | File | Source | License |
 |------|--------|---------|
-| `speech_encoder.onnx` | [voiceclonnx/chatterbox](https://huggingface.co/voiceclonnx/chatterbox) | Apache-2.0 |
-| `conditional_decoder.onnx` | same | Apache-2.0 |
+| `speech_encoder.onnx` | [voiceclonnx/chatterbox](https://huggingface.co/voiceclonnx/chatterbox) | MIT |
+| `conditional_decoder.onnx` | same | MIT |
+
+The upstream [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox/blob/master/LICENSE) repository and the [onnx-community/chatterbox-onnx](https://huggingface.co/onnx-community/chatterbox-onnx) card both give the MIT licence. The `voiceclonnx/chatterbox` card gives `apache-2.0`, which does not agree with upstream.
 
 The fp32 and the INT8 models both download from `voiceclonnx/chatterbox` at a
 pinned revision.

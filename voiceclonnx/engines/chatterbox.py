@@ -74,8 +74,7 @@ class ChatterboxAdapter(VoiceClonerBase):
     quantized:
         When ``True``, load the INT8-quantized variants
         (``speech_encoder_q8.onnx`` + ``conditional_decoder_q8.onnx``) from
-        ``voiceclonnx/chatterbox``.  INT8 reduces total model size from
-        ~1 081 MB to ~468 MB (57% saving) with identical WER on reference clips.
+        ``voiceclonnx/chatterbox``.  docs/QUANTS.md gives the fp32 and INT8 WER.
     exaggeration:
         Voice-exaggeration scalar (default ``0.6``).  Stored for API
         compatibility; the conditional decoder does not expose this as a
@@ -248,7 +247,7 @@ register_engine(
             "Chatterbox AR codec-LM (Resemble AI). ONNX export via "
             "voiceclonnx/chatterbox (HF). Voice conversion at 24 kHz. "
             "VC path only — no tokenizer, no LLM generation loop. "
-            "INT8 quantized variant available via quantized=True (57% smaller, same WER)."
+            "INT8 quantized variant available via quantized=True."
         ),
         extras="",
         onnx_native=True,

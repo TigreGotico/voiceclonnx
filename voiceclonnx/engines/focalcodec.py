@@ -190,9 +190,8 @@ class FocalCodecAdapter(VoiceClonerBase):
     ----------
     quantized:
         Use INT8 quantized ONNX models (default ``False``).
-        **Not recommended for production** — INT8 degrades WER significantly
-        (benchmark: 31% int8 vs 15% fp32).  Prefer fp32.
-        See demo/QUANTS.md for the full comparison.
+        **Not recommended for production.** docs/QUANTS.md gives the fp32
+        and INT8 WER.
     k:
         Number of nearest neighbours for the kNN matching step (default 4).
     **cfg:
