@@ -200,3 +200,16 @@ def test_list_shows_description(capsys, minimal_engine):
         main()
     captured = capsys.readouterr()
     assert "error-path mock" in captured.out
+
+
+def test_max_new_tokens_flag_is_refused(minimal_engine, tmp_path):
+    """No engine generates tokens, so the CLI must not accept the flag (#94)."""
+    src = tmp_path / "a.wav"
+    src.write_bytes(b"RIFF")
+    argv = ["voiceclonnx", "clone", "--engine", "_cli_err_mock",
+            "--audio", str(src), "--voice", str(src),
+            "--out", str(tmp_path / "o.wav"), "--max-new-tokens", "5"]
+    with patch("sys.argv", argv):
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+    assert exc_info.value.code == 2

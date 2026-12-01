@@ -11,8 +11,6 @@ def _cmd_clone(args: argparse.Namespace) -> None:
     extra = {}
     if args.exaggeration is not None:
         extra["exaggeration"] = args.exaggeration
-    if args.max_new_tokens is not None:
-        extra["max_new_tokens"] = args.max_new_tokens
 
     cloner = VoiceCloner(engine=args.engine, **extra)
     out = cloner.clone_voice(args.audio, args.voice, args.out)
@@ -48,8 +46,6 @@ def main() -> None:
     p_clone.add_argument("--out", required=True, help="Output WAV path")
     p_clone.add_argument("--exaggeration", type=float, default=None,
                          help="Voice exaggeration (engine-specific, e.g. 0.6)")
-    p_clone.add_argument("--max-new-tokens", dest="max_new_tokens", type=int,
-                         default=None, help="Max speech tokens (engine-specific)")
 
     # --- list ---
     sub.add_parser("list", help="List available engines")
