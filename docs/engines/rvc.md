@@ -1,8 +1,12 @@
 # Engine: rvc
+<!-- agent-hint
+covers: the rvc engine: architecture, config keys, models, licence, examples
+verify: python scripts/check_engine_page.py rvc
+-->
 
 **Family:** Any-to-ONE (ContentVec + RMVPE + VITS)
-**Sample rate:** 40 kHz (v2-40k) or 48 kHz (v2-48k). model-dependent
-**WER:** 38% (sample community model; varies by model quality)
+**Sample rate:** 40 kHz by default, or 48 kHz from the voice model metadata
+**WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** available for base models (ContentVec + RMVPE); per-voice model is user-supplied
 **License:** MIT (base models)
 **Model:** [voiceclonnx/rvc](https://huggingface.co/voiceclonnx/rvc)
@@ -14,8 +18,7 @@
 RVC (Retrieval-based Voice Conversion) is an **any-to-ONE** engine: the target
 speaker identity is baked into a per-voice voice model trained or fine-tuned
 separately. `reference_voice` is **not** a reference audio file. It is the
-path to an `.onnx` RVC voice model (local file or HF repo ID). Thousands of
-community-trained RVC voice models exist on Hugging Face.
+path to an `.onnx` RVC voice model (local file or HF repo ID).
 
 voiceclonnx hosts the base shared models (ContentVec encoder and RMVPE F0
 predictor) at `voiceclonnx/rvc`. The user supplies per-voice
@@ -40,24 +43,23 @@ The adapter lazy-loads and caches the `net_g` corresponding to each
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `quantized` | `bool` | `False` | Apply INT8 quantization to the base models (ContentVec + RMVPE). The per-voice `net_g` is user-supplied and unaffected. |
-| `default_model` | `str` | `None` | Default voice model path used when `reference_voice` is not specified. |
+| `default_model` | `str` | `None` | Voice model (local path or HF repo ID) used when `reference_voice` is empty. |
+| `sample_rate` | `int` | `40000` | Output rate when the voice model metadata does not give one. |
+| `speaker_id` | `int` | `0` | Speaker index for a multi-speaker voice model. |
+| `f0_up_key` | `int` | `0` | Pitch shift in semitones, applied to F0 before synthesis. |
 
 ## Model and license
 
-**MIT.** Base models:
-
-| File | fp32 | INT8 |
-|------|------|------|
-| `contentvec_768l12.onnx` | 360.3 MB | 90.8 MB (−74.8%) |
-| `rmvpe.onnx` | 344.9 MB | 94.1 MB (−72.7%) |
+**MIT.** The base models are `contentvec_768l12.onnx` and `rmvpe.onnx`, with
+the INT8 files `contentvec_768l12_q8.onnx` and `rmvpe_q8.onnx`.
 
 Per-voice `.onnx` models are user-supplied (community `.pth` models
 converted to ONNX, see below).
 
 ## Sample rate
 
-**40 kHz** (v2-40k models) or **48 kHz** (v2-48k models). Detected automatically
-from ONNX model metadata; defaults to 40000 Hz if metadata is absent.
+**40 kHz** (v2-40k models) or **48 kHz** (v2-48k models). The adapter reads the rate
+from the voice model metadata. When the metadata has no rate, it uses `sample_rate`.
 
 ## INT8 note
 
@@ -67,9 +69,7 @@ voiceclonnx. See [QUANTS.md](../QUANTS.md).
 
 ## WER
 
-**38%** (sample community model `ozada/onnx_rvc::woman_1.onnx`). WER depends
-strongly on the model. High-quality community models can reach much lower
-WER. See [demo/VERIFICATION.md](../../demo/VERIFICATION.md).
+The word error rate of each demo clip is in [demo/VERIFICATION.md](../../demo/VERIFICATION.md). `demo/verify_demos.py` writes that page with faster-whisper `base.en`.
 
 ## CLI example
 
@@ -118,7 +118,7 @@ reference audio clip.
 per-voice model. Community models range from excellent to poor. Test with
 `demo/verify_demos.py` to measure WER on your specific model.
 
-**First run is slow.** Base models (about 705 MB fp32) download from HF Hub
+**First run is slow.** The base models download from HF Hub
 on first use and are cached in `~/.cache/huggingface/hub`.
 
 ## References

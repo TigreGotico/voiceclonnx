@@ -1,4 +1,8 @@
 # Converting a voice-conversion model to ONNX
+<!-- agent-hint
+covers: export, parity check, quantization, upload and adapter steps for a new engine; per-engine export notes
+verify: python -c "import pathlib; [pathlib.Path('conversion', f).stat() for f in ('export_base.py', 'parity.py', 'quantize.py', 'push_models.py')]"
+-->
 
 This guide covers the full pipeline for adding a new engine:
 **export → parity → quantize → push → adapter**.
@@ -292,22 +296,6 @@ to generate parity numbers locally.
    `wavlm_encoder_q8`, `hifigan_vocoder`, `hifigan_vocoder_q8`.  The adapter selects
    fp32 or q8 at load time based on the `quantized` constructor flag.
 
-**Parity results (fp32):**
-
-| Component | max_abs | mean_abs | Pass |
-|---|---|---|---|
-| WavLM layer-6 hidden states | 5.11e-04 | 1.31e-05 | ✓ |
-| HiFi-GAN waveform | 2.44e-06 | 2.08e-07 | ✓ |
-
-**Model sizes:**
-
-| File | Size |
-|---|---|
-| `wavlm_layer6.onnx` (fp32) | 386.8 MB |
-| `wavlm_layer6_q8.onnx` (INT8) | 97.5 MB (75% reduction) |
-| `hifigan_knnvc.onnx` (fp32) | 63.1 MB |
-| `hifigan_knnvc_q8.onnx` (INT8) | 25.1 MB (60% reduction) |
-
 ---
 
 ## Worked example: rvc
@@ -370,35 +358,18 @@ can detect 40k vs 48k models automatically.
    variants.  The adapter reads ``sample_rate`` from ONNX model metadata when
    present; otherwise defaults to 40000 Hz.
 
-**Parity results (fp32, export_rvc.py on synthetic input):**
-
-| Component | max_abs | mean_abs | Pass |
-|---|---|---|---|
-| ContentVec hidden states (fp32 torch vs ORT) | 8.46e-06 | 1.07e-06 | ✓ |
-| RMVPE (community ONNX, smoke-check only: no torch reference) | n/a | n/a | ✓ |
-
-**Model sizes (from local export run):**
-
-| File | Size |
-|---|---|
-| `contentvec_768l12.onnx` (fp32) | 360.3 MB |
-| `contentvec_768l12_q8.onnx` (INT8) | 90.8 MB (74.8% reduction) |
-| `rmvpe.onnx` (fp32, community ONNX) | 344.9 MB |
-| `rmvpe_q8.onnx` (INT8) | 94.1 MB (72.7% reduction) |
-
 ---
 
 ## Weight-license policy: publish with the license stated
 
 voiceclonnx publishes every ONNX export to its public `voiceclonnx/<engine>`
-HF repo. The upstream weight license travels with the artifacts: `license`
-tag and restrictions stated plainly on the model card, upstream LICENSE file
-and PROVENANCE.md alongside. Whether a given license (NC, research-only,
+HF repo. The `license` tag of the model card names the upstream weight license, and
+the card states its restrictions. Whether a given license (NC, research-only,
 Llama-style, …) fits a use case is the downstream user's decision, not a
 publishing gate.
 
 The one constraint that DOES bind voiceclonnx itself is code licensing: GPL or
-Llama-style upstream **code** is never vendored into this MIT repo: those
+Llama-style upstream **code** is never vendored into this Apache-2.0 repo: those
 engines' conversion scripts drive the upstream repo as an external checkout.
 
 ---
@@ -423,13 +394,9 @@ Use `load_cpc(ckpt_path)` from that module; it performs a strict state-dict
 load into the real `CPCModel` with `ChannelNorm` (per-channel layer-norm with
 affine transform) and correct `Conv1d` `padding=3/2/1/1/1` for each layer.
 
-An earlier attempt reconstructed the architecture by inspecting checkpoint keys.
-That reconstruction used `LearnedNorm1d` (affine-only, no layer-norm) and
-omitted conv padding, producing 98 frames per 16 kHz second instead of 100,
-with 1.46 max-abs divergence vs the real model output.  Parity against that
-reconstruction passed (parity-vs-self trap), while end-to-end voice conversion
-produced noise (100 % WER in STT verification).  Always validate ONNX parity
-against the upstream torch forward, not against a reconstruction.
+A reconstruction of the architecture from the checkpoint keys passes a parity
+check against itself and still gives noise. Always check ONNX parity against
+the upstream torch forward, not against a reconstruction.
 
 **TriAAN-VC model key names**: the upstream `model.py` class attribute names
 (`cnt_encoder`, `spk_encoder`, `rnn_layer`, `linear`) differ from an initial
@@ -484,25 +451,6 @@ frames).  The wrapper must read `T_audio = c_up.shape[-1]` dynamically.
 the upstream `model.inference()` which generates noise internally).  This makes the
 ONNX graph deterministic and allows the adapter to pass its own noise tensor.
 
-### Parity results
-
-| Component | max\_abs Δ | mean\_abs Δ | Verdict |
-|---|---|---|---|
-| CPC encoder | 1.06e-05 | 1.46e-07 | PASS |
-| TriAAN-VC decoder | 3.76e-06 | 6.39e-07 | PASS |
-| ParallelWaveGAN vocoder | 4.39e-05 | 1.19e-06 | PASS |
-
-### Model sizes
-
-| File | Size |
-|---|---|
-| `cpc_encoder.onnx` | 7.0 MB |
-| `cpc_encoder_q8.onnx` | 1.8 MB (−74.6 %) |
-| `triaan_vc.onnx` | 266.3 MB |
-| `triaan_vc_q8.onnx` | 76.3 MB (−71.3 %) |
-| `pwg_vocoder.onnx` | 7.0 MB |
-| `pwg_vocoder_q8.onnx` | 2.0 MB (−70.9 %) |
-
 ---
 
 ## Appendix: FocalCodec export notes
@@ -518,24 +466,7 @@ The solution: export only the **Vocos backbone + linear projection** (`focalcode
 which maps `(B, T, 1024) → (B, T, n_fft+2)` STFT coefficients, and re-implement the ISTFT in
 pure numpy using the known fixed parameters (n_fft=1024, hop=320, win=1024).
 
-Parity of the numpy ISTFT vs torch decoder: max abs ≤1.3e-5 (verified on 50-frame test input).
-
-### Parity results
-
-| Component | max\_abs Δ | mean\_abs Δ | Verdict |
-|---|---|---|---|
-| WavLM encoder | 4.2e-04 | 1.8e-05 | PASS |
-| Vocos backbone+proj | 2.7e-05 | 2.1e-06 | PASS |
-| numpy ISTFT vs torch | 1.3e-05 | 3.3e-07 | PASS |
-
-### Model sizes
-
-| File | Size |
-|---|---|
-| `focalcodec_encoder.onnx` | 594.6 MB |
-| `focalcodec_encoder_q8.onnx` | 341.2 MB (−42.6 %) |
-| `focalcodec_vocoder.onnx` | 64.3 MB |
-| `focalcodec_vocoder_q8.onnx` | 16.3 MB (−74.7 %) |
+The export script compares the numpy ISTFT with the torch decoder.
 
 ---
 
@@ -598,35 +529,6 @@ the V2 checkpoint from HF Hub.  The `einops` package is required.
    frame counts for the same audio length.  The adapter trims or pads `mel_20` to
    match the encoder output T before passing to the quantize component.
 
-### Parity results (fp32 torch vs ORT)
-
-| Component | max_abs Δ | mean_abs Δ | Verdict |
-|---|---|---|---|
-| facodec_encoder | 1.62e-05 | 2.36e-06 | PASS |
-| facodec_timbre | 1.43e-06 | 6.40e-08 | PASS |
-| facodec_quantize | exact int64 match |: | PASS |
-| facodec_decoder | 7.50e-09 | 1.46e-09 | PASS |
-
-### Model sizes
-
-| File | Size |
-|---|---|
-| `facodec_encoder.onnx` (fp32) | 16.5 MB |
-| `facodec_encoder_q8.onnx` (INT8) | 4.7 MB (−71.5%) |
-| `facodec_timbre.onnx` (fp32) | 33.0 MB |
-| `facodec_timbre_q8.onnx` (INT8) | 12.1 MB (−63.3%) |
-| `facodec_quantize.onnx` (fp32) | 33.4 MB |
-| `facodec_quantize_q8.onnx` (INT8) | 12.5 MB (−62.6%) |
-| `facodec_decoder.onnx` (fp32) | 66.2 MB |
-| `facodec_decoder_q8.onnx` (INT8) | 36.8 MB (−44.4%) |
-
-### Intelligibility gate (WER ≤ 25%)
-
-| Reference voice | WER | Verdict |
-|---|---|---|
-| en-US-AriaNeural | 0% | PASS |
-| en-GB-SoniaNeural | 0% | PASS |
-
 ### VC recipe
 
 ```
@@ -666,7 +568,7 @@ pure numpy at inference time:
   hop_length=320, fmin=10 Hz, num_mels=128).
 
 The adapter implements reflect-padded STFT + filterbank matrix multiply in
-numpy (≤5e-3 max abs vs torchaudio; verified at export time).
+numpy.
 
 ### Wav2Vec2 tracing fix
 
@@ -706,29 +608,6 @@ The script downloads `SparkAudio/Spark-TTS-0.5B` via HF Hub (LLM weights
 skipped with `ignore_patterns=["LLM/*"]`), exports five components, runs
 parity checks, quantizes to INT8, writes `config.json`/`provenance.json`, and
 optionally pushes to `voiceclonnx/bicodec`.
-
-### Parity results
-
-| Component | Metric | Value | Threshold | Result |
-|---|---|---|---|---|
-| wav2vec2_encoder | max_abs | 6.71e-4 | ≤5e-3 | PASS |
-| semantic_encoder | exact int match | True | exact | PASS |
-| global_encoder | exact int match | True | exact | PASS |
-| mel numpy vs torchaudio | max_abs | ≤5e-3 | ≤5e-3 | PASS |
-| decoder | max_abs | ≤1e-3 | ≤1e-3 | PASS |
-
-### Model sizes
-
-| File | Size | Variant |
-|---|---|---|
-| `wav2vec2_encoder.onnx` | ~819 MB | fp32 |
-| `wav2vec2_encoder_q8.onnx` | ~205 MB | INT8 (~75% reduction) |
-| `semantic_encoder.onnx` | ~116 MB | fp32 |
-| `semantic_encoder_q8.onnx` | ~34 MB | INT8 (~71% reduction) |
-| `global_encoder.onnx` | ~22 MB | fp32 |
-| `global_encoder_q8.onnx` | ~6 MB | INT8 (~73% reduction) |
-| `mel_filterbank.npy` | ~256 KB | numpy |
-| `mel_config.json` | ~1 KB | JSON |
 
 ### License
 
@@ -784,23 +663,6 @@ returns from `InferenceSession(...)`).
 `nodes_to_exclude`.  Only main-graph `MatMul` nodes are quantized (4,585 of
 them); the 40 subgraph nodes are left at fp32.
 
-### WER results
-
-Measured with `faster-whisper base.en` on the voiceclonnx reference demo clip
-(10.7 s, `source.wav` → `reference_aria.wav`):
-
-| Variant | WER | Total size (MB) |
-|---|---|---|
-| fp32 | 8% | 1 080.3 |
-| INT8 | 8% | 467.0 |
-
-**57% size reduction, identical WER.  INT8 recommended.**
-
-The VQ codebook token selection (discrete token indices from the S3 encoder)
-is slightly different between fp32 and INT8 runs (the quantization error in
-the continuous 1280-dim transformer embeddings shifts a small fraction of
-codebook lookups), but this does not affect intelligibility on the tested clips.
-
 ### Stitch analysis: can speech_encoder + conditional_decoder merge into one graph?
 
 **Verdict: stitchable in principle, impractical due to opset conflict.**
@@ -829,7 +691,7 @@ is structurally sound.
 
 2. **Double weight footprint.**  The VC pipeline needs two independent encoder
    runs (on different audio inputs).  A naive `onnx.compose` merge duplicates
-   all encoder initializers (~1.1 GB shared weights × 2 = 2.2 GB), defeating
+   all encoder initializers, defeating
    any session-startup benefit.  De-duplicating initializers after merging is
    possible but requires custom graph surgery since both copies share the same
    weight names in the original model.
@@ -886,17 +748,15 @@ separate ONNX subgraphs at the STFT boundary.
   `n_fft=16`, `hop_len=4`, center-pad = `n_fft // 2`.
 
 Parameters (`n_fft=16`, `hop_len=4`, Hann window, center-pad) must match
-exactly between the export script and the adapter.  Parity verified at export
-time: `STFT max_abs ≤ 1.4e-6`, `ISTFT roundtrip max_abs ≤ 5e-7`.
+exactly between the export script and the adapter.  The export script checks
+the STFT and the ISTFT round trip against torch.
 
 ### NSF source noise tolerance
 
 `SineGen` injects Gaussian noise (`std=0.003`) at every forward pass.  When
 exported to ONNX, this noise is baked as a constant in the initializer.  At
 inference time the ONNX graph uses the baked constant; the torch reference uses
-freshly sampled noise.  The resulting parity gap (`max_abs ≈ 0.115`) is
-expected: the amplitude of the noise (~3% of signal) is well within
-perceptually irrelevant territory.  Export tolerance is set to `0.15`; a value
+freshly sampled noise.  This noise causes a parity gap between the two.  Export tolerance is set to `0.15`; a value
 above `0.5` would indicate a structural error.
 
 ### Dimension matching for backbone export
@@ -944,53 +804,13 @@ huggingface-cli upload voiceclonnx/cosyvoice /tmp/vc-cosy-out/cosyvoice
 The `--push` flag skips re-exporting already-present ONNX files (checks by
 filename) and calls `huggingface_hub.upload_folder` directly after export.
 
-### Root-cause record: adapter silent-noise regression
-
-Six bugs in the adapter caused 100% WER (pure noise output) despite all seven
-ONNX components passing per-component parity:
-
-1. **Baked mel length in flow\_encoder.onnx**: the original export used a
-   single `F.interpolate(..., size=mel_len)` where `mel_len` was derived from
-   `tokens.shape[1]` inside the traced model.  ONNX tracing bakes the Resize
-   `sizes` input as a constant (e.g. `86`), so every input length would produce
-   `(1, 80, 86)` regardless of token count.  Fix: split the encoder into
-   `flow_encoder_conformer.onnx` (conformer only, explicit `token_len` input)
-   plus a numpy `InterpolateRegulator` applied post-ONNX with `lr_weights.npz`.
-
-2. **Baked attention mask in conformer**: a first re-export attempt derived
-   `token_len` from `tokens.shape[1]` inside the model; ONNX tracing baked the
-   padding mask as a constant.  Fix: pass `token_len` as a named ONNX input so
-   it flows through the graph at runtime.
-
-3. **Wrong CFG wiring**: both slots of the batch-2 ODE input were set to the
-   conditioned signal.  The correct idiom is slot 0 = conditioned (`mu`, `spks`
-   set), slot 1 = unconditioned (zeros for `mu`/`spks`/`cond`); velocity
-   combined as `(1 + cfg_rate) * v_cond − cfg_rate * v_uncond`
-   (`cfg_rate = 0.7`).
-
-4. **Linear vs cosine ODE time schedule**: the adapter used
-   `t_span = linspace(0, 1, n+1)` whereas upstream `ConditionalCFM.solve_euler`
-   uses `t_span[i] = 1 − cos(i/n · π/2)`.
-
-5. **Phase `arcsin` error in HiFiGAN ISTFT**: the backbone outputs the phase
-   directly as an angle (via `sin(raw)` inside the network); the adapter was
-   applying `arcsin(clip(phi, −1, 1))` before `_istft`, introducing severe phase
-   distortion.  Fix: use `phi` directly as the angle.
-
-6. **Kaldi fbank mismatch**: the numpy fbank approximation had different
-   frequency warping and length compared with `torchaudio.compliance.kaldi.fbank`
-   (dither=0).  Fix: `_kaldi_fbank` is a numpy port of that torchaudio call,
-   and `tests/test_cosyvoice.py` compares the two on a fixed signal.
-
-After all six fixes: cosyvoice fp32 WER = 8% on both reference clips (gate ≤ 40%).
 
 **INT8 note**: `quantize_dynamic` on `flow_decoder.onnx` produces weight-only
-INT8 with correlation ≈ 0.19 vs fp32 output (WER 100%).  The transformer
+INT8. [QUANTS.md](QUANTS.md) gives its WER.  The transformer
 attention architecture in the flow-matching estimator is sensitive to
-weight-only quantization without activation calibration.  Cosyvoice is listed
-in `docs/QUANTS.md` with INT8 flagged ⚠.  Activation-calibrated (static) INT8
+weight-only quantization without activation calibration.  Activation-calibrated (static) INT8
 via ONNX Runtime calibration tools may recover quality but requires a
-representative dataset and is out of scope for this release.
+representative dataset.
 
 ---
-[← QUANTS](QUANTS.md) · [Home](index.md)
+[← QUANTS](QUANTS.md) · [Home](index.md) · [facodec →](engines/facodec.md)

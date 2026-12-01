@@ -1,9 +1,13 @@
 # Engine: triaan
+<!-- agent-hint
+covers: the triaan engine: architecture, config keys, models, licence, examples
+verify: python scripts/check_engine_page.py triaan
+-->
 
 **Family:** Flow-matching (Triple Adaptive Attention Normalization)
 **Sample rate:** 16 kHz
-**WER:** 4%
-**INT8:** available (slight quality cost)
+**WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
+**INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** MIT
 **Model:** [voiceclonnx/triaan-vc](https://huggingface.co/voiceclonnx/triaan-vc)
 
@@ -35,9 +39,7 @@ ParallelWaveGAN vocoder. Each inference call uses three ONNX components.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. Reduces total footprint to ~84 MB, at a slight quality cost. |
-| `model_dir` | `str` | `None` | Local path to a directory with all ONNX files. Skips HF Hub download. |
-| `hf_repo_id` | `str` | `voiceclonnx/triaan-vc` | HF repository to download from. |
+| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. |
 
 ## Model and license
 
@@ -52,21 +54,17 @@ ParallelWaveGAN vocoder. Each inference call uses three ONNX components.
 | `pwg_vocoder.onnx` | fp32 |
 | `pwg_vocoder_q8.onnx` | INT8 |
 
-Total: ~84 MB INT8.
-
 ## Sample rate
 
 **16 kHz.**
 
 ## INT8 note
 
-`quantized=True` reduces footprint to ~84 MB. Slight quality degradation is
-expected. See [QUANTS.md](../QUANTS.md).
+`quantized=True` loads the smaller INT8 models. See [QUANTS.md](../QUANTS.md).
 
 ## WER
 
-**4%**: measured with faster-whisper `base.en` on demo clips.
-See [demo/VERIFICATION.md](../../demo/VERIFICATION.md).
+The word error rate of each demo clip is in [demo/VERIFICATION.md](../../demo/VERIFICATION.md). `demo/verify_demos.py` writes that page with faster-whisper `base.en`.
 
 ## CLI example
 
@@ -86,11 +84,8 @@ vc = VoiceCloner(engine="triaan")
 out = vc.clone_voice("source.wav", "reference.wav", "out.wav")
 print(vc.sample_rate)   # 16000
 
-# INT8, small footprint (~84 MB)
+# INT8 models
 vc = VoiceCloner(engine="triaan", quantized=True)
-
-# Local weights (skip HF download)
-vc = VoiceCloner(engine="triaan", model_dir="/path/to/triaan-models")
 ```
 
 ## Troubleshooting

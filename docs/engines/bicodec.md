@@ -1,9 +1,13 @@
 # Engine: bicodec
+<!-- agent-hint
+covers: the bicodec engine: architecture, config keys, models, licence, examples
+verify: python scripts/check_engine_page.py bicodec
+-->
 
 **Family:** Factorized codec
 **Sample rate:** 16 kHz
-**WER:** 12%
-**INT8:** available (slight quality cost)
+**WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
+**INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** CC BY-NC-SA 4.0 weights (non-commercial only); code Apache-2.0
 **Model:** [voiceclonnx/bicodec](https://huggingface.co/voiceclonnx/bicodec)
 
@@ -35,7 +39,7 @@ Conversion step: `source_semantic_tokens + reference_global_tokens â†’ decoder â
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. Footprint drops from ~1.4 GB to ~419 MB, at a slight quality cost. |
+| `quantized` | `bool` | `False` | Load INT8 `*_q8.onnx` models. |
 | `chunk_samples` | `int` | `32000` | Wav2Vec2 chunking window (2 s at 16 kHz). Set `0` to disable (may degrade on long sequences). |
 
 ## Model and license
@@ -44,13 +48,6 @@ ONNX artifacts derived from `SparkAudio/Spark-TTS-0.5B` weights.
 **License: CC BY-NC-SA 4.0, non-commercial use only. Attribution is required.**
 See the model card on Hugging Face for the full license text.
 
-| File | fp32 | INT8 |
-|------|------|------|
-| `wav2vec2_encoder.onnx` | ~819 MB | ~205 MB |
-| `semantic_encoder.onnx` | ~116 MB | ~34 MB |
-| `global_encoder.onnx` | ~22 MB | ~6 MB |
-| `decoder.onnx` | varies | varies |
-| `mel_filterbank.npy` | ~256 KB | ~256 KB |
 
 ## Sample rate
 
@@ -58,13 +55,12 @@ See the model card on Hugging Face for the full license text.
 
 ## INT8 note
 
-`quantized=True` loads the `*_q8.onnx` variants (~419 MB vs ~1.4 GB fp32).
-Slight quality degradation is expected. See [QUANTS.md](../QUANTS.md).
+`quantized=True` loads the `*_q8.onnx` variants.
+ See [QUANTS.md](../QUANTS.md).
 
 ## WER
 
-**12%**: measured with faster-whisper `base.en` on demo clips.
-See [demo/VERIFICATION.md](../../demo/VERIFICATION.md).
+The word error rate of each demo clip is in [demo/VERIFICATION.md](../../demo/VERIFICATION.md). `demo/verify_demos.py` writes that page with faster-whisper `base.en`.
 
 ## CLI example
 
@@ -100,9 +96,9 @@ stable global token estimate.
 **Out-of-memory on large files.** Use `quantized=True` or reduce
 `chunk_samples`.
 
-**Wav2Vec2 is slow.** The encoder has about 300 MB of parameters. Use
+**Wav2Vec2 is slow.** The Wav2Vec2-XLSR-53 encoder is large. Use
 `quantized=True` for faster throughput. Models are cached after the first
-download (~1.5 GB).
+download.
 
 ## References
 

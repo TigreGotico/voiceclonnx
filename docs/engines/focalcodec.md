@@ -1,9 +1,13 @@
 # Engine: focalcodec
+<!-- agent-hint
+covers: the focalcodec engine: architecture, config keys, models, licence, examples
+verify: python scripts/check_engine_page.py focalcodec
+-->
 
 **Family:** kNN feature-swap
 **Sample rate:** 16 kHz
-**WER:** 15-19%
-**INT8:** see [QUANTS.md](../QUANTS.md) for the WER of fp32 and INT8
+**WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
+**INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** Apache-2.0
 **Model:** [voiceclonnx/focalcodec](https://huggingface.co/voiceclonnx/focalcodec)
 
@@ -41,12 +45,6 @@ No separate speaker encoder required.
 
 **Apache-2.0.**
 
-| File | fp32 | INT8 |
-|------|------|------|
-| `focalcodec_encoder.onnx` | 594.6 MB | 341.2 MB (−42.6%) |
-| `focalcodec_vocoder.onnx` | 64.3 MB | 16.3 MB (−74.7%) |
-
-Total: ~659 MB fp32 / ~358 MB INT8.
 
 ## Sample rate
 
@@ -54,14 +52,12 @@ Total: ~659 MB fp32 / ~358 MB INT8.
 
 ## INT8 note
 
-**INT8 is not recommended for this engine.** WER increases from 15% (fp32) to
-31% (INT8). Use `quantized=False` (the default) for production.
+**INT8 is not recommended for this engine.** The INT8 WER is higher than the fp32 WER: see [QUANTS.md](../QUANTS.md). Use `quantized=False` (the default) for production.
 See [QUANTS.md](../QUANTS.md).
 
 ## WER
 
-**15-19%**: measured with faster-whisper `base.en` on demo clips.
-See [demo/VERIFICATION.md](../../demo/VERIFICATION.md).
+The word error rate of each demo clip is in [demo/VERIFICATION.md](../../demo/VERIFICATION.md). `demo/verify_demos.py` writes that page with faster-whisper `base.en`.
 
 ## CLI example
 
@@ -91,7 +87,7 @@ cloner = VoiceCloner(engine="focalcodec", k=8)
 reference feature set. Use reference clips of at least 5 s for best
 matching.
 
-**Slow on first run.** About 659 MB of encoder downloads from HF Hub and is
+**Slow on first run.** The encoder downloads from HF Hub and is
 cached in `~/.cache/huggingface/hub`.
 
 ## References
