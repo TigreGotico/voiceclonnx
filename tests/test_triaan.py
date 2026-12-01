@@ -345,3 +345,49 @@ def test_e2e_triaan_clone_edge_tts_voices(tmp_path):
         f"duration={duration_s:.2f}s  sr={sr_out}  "
         f"size={size_bytes // 1024} KiB"
     )
+
+
+# ---------------------------------------------------------------------------
+# Config keys (issue #92)
+# ---------------------------------------------------------------------------
+
+
+def test_unknown_config_key_warns():
+    from voiceclonnx import VoiceCloner
+
+    with pytest.warns(UserWarning, match="'bogus_key'"):
+        VoiceCloner(engine="triaan", bogus_key=1)
+
+
+def test_model_dir_is_not_an_unknown_key(tmp_path):
+    import warnings
+
+    from voiceclonnx import VoiceCloner
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        VoiceCloner(engine="triaan", model_dir=str(tmp_path))
+
+
+def test_model_dir_loads_local_files_without_hub(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    from voiceclonnx.engines.triaan import TriAANVCAdapter
+
+    for name in ("cpc_encoder.onnx", "triaan_vc.onnx", "pwg_vocoder.onnx", "mel_stats.npy"):
+        (tmp_path / name).write_bytes(b"")
+
+    def _no_hub(*args, **kwargs):
+        raise AssertionError("hf_hub_download must not run when model_dir is set")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", _no_hub)
+    adapter = TriAANVCAdapter(model_dir=str(tmp_path))
+    assert adapter._resolve("triaan_vc.onnx") == str(tmp_path / "triaan_vc.onnx")
+
+
+def test_model_dir_missing_file_raises(tmp_path):
+    from voiceclonnx.engines.triaan import TriAANVCAdapter
+
+    adapter = TriAANVCAdapter(model_dir=str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="triaan_vc.onnx"):
+        adapter._resolve("triaan_vc.onnx")
