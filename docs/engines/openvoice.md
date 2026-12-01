@@ -4,7 +4,7 @@ covers: the openvoice engine: architecture, config keys, models, licence, exampl
 verify: python scripts/check_engine_page.py openvoice
 -->
 
-**Family:** Flow-matching (tone-color transfer)
+**Family:** Tone-color transfer
 **Sample rate:** 22050 Hz
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
@@ -41,10 +41,8 @@ Spectrogram parameters are fixed to the training configuration:
 | Parameter | Value |
 |-----------|-------|
 | Sample rate | 22050 Hz |
-| n_mels | 80 |
 | n_fft / win_length | 1024 |
 | hop_length | 256 |
-| f_min | 0 Hz |
 
 ## Model and license
 

@@ -4,7 +4,7 @@ covers: the triaan engine: architecture, config keys, models, licence, examples
 verify: python scripts/check_engine_page.py triaan
 -->
 
-**Family:** Flow-matching (Triple Adaptive Attention Normalization)
+**Family:** Attention normalization (Triple Adaptive Attention Normalization)
 **Sample rate:** 16 kHz
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER

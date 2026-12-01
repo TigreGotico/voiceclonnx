@@ -36,7 +36,7 @@ Then write the adapter (subclass `VoiceClonerBase`), add the auto-import, add
 | [4. Push to HF](#4-push-to-hf) | Upload to `voiceclonnx/<engine>` |
 | [5. Write the adapter](#5-write-the-voiceclonnx-adapter) | Subclass + register |
 | [Output directory layout](#output-directory-layout) | File naming conventions |
-| [Weight-license policy](#weight-license-policy-publish-with-the-license-stated) | Distributable vs local-only |
+| [Weight-license policy](#weight-license-policy-publish-with-the-license-stated) | Each export is public, with its upstream licence on the card |
 | Per-engine appendices | rvc, triaan-vc, focalcodec, facodec, bicodec, chatterbox, cosyvoice |
 
 ---
@@ -194,7 +194,7 @@ HF_TOKEN=hf_... python -m conversion.push_models out/my-engine \
     --message "export: add my-engine ONNX artifacts"
 ```
 
-The HF repo is created private if it does not exist.  Every engine directory
+The push script creates a public HF repo if the repo does not exist.  Every engine directory
 must contain `PROVENANCE.md` and `config.json`; the push script will include
 them automatically.
 
@@ -364,7 +364,7 @@ can detect 40k vs 48k models automatically.
 
 voiceclonnx publishes every ONNX export to its public `voiceclonnx/<engine>`
 HF repo. The `license` tag of the model card names the upstream weight license, and
-the card states its restrictions. Whether a given license (NC, research-only,
+the card states its restrictions. `voiceclonnx/cosyvoice` has no card and no `license` tag. Whether a given license (NC, research-only,
 Llama-style, …) fits a use case is the downstream user's decision, not a
 publishing gate.
 
