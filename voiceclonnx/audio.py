@@ -5,14 +5,24 @@ Engines read float32 mono at their own rate and write 16-bit PCM WAV.
 
 from __future__ import annotations
 
+from math import gcd
+
 import numpy as np
+from scipy.signal import resample_poly
 
 
 def resample(audio: np.ndarray, orig_sr: int, target_sr: int) -> np.ndarray:
-    """Resample *audio* from *orig_sr* to *target_sr* by linear interpolation."""
+    """Resample *audio* from *orig_sr* to *target_sr*.
+
+    Downsampling is band-limited (polyphase filter). Upsampling uses linear interpolation.
+    """
     if orig_sr == target_sr:
         return audio
     n_out = int(round(len(audio) * target_sr / orig_sr))
+    if target_sr < orig_sr:
+        g = gcd(orig_sr, target_sr)
+        out = resample_poly(audio, target_sr // g, orig_sr // g)[:n_out]
+        return np.pad(out, (0, n_out - len(out))).astype(np.float32)
     return np.interp(np.linspace(0, len(audio) - 1, n_out), np.arange(len(audio)), audio).astype(np.float32)
 
 
