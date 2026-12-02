@@ -95,7 +95,7 @@ The codec splits speech into separate parts, for example content and timbre. The
 
 ## Weight licences
 
-Each engine downloads its ONNX models from a public `voiceclonnx/<engine>` repo on Hugging Face, at a pinned revision. The `license` field of each repo card names the upstream weight licence. The repos hold no upstream LICENSE file. `voiceclonnx/cosyvoice` has no card and no `license` field. Whether a licence fits a use case is the user's decision. [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated) gives the policy.
+Each engine downloads its ONNX models from a public `voiceclonnx/<engine>` repo on Hugging Face, at a pinned revision. Three engines use another repo name: `openvoice` uses `voiceclonnx/openvoice-v2`, `knnvc` uses `voiceclonnx/knn-vc` and `triaan` uses `voiceclonnx/triaan-vc`. The `license` field of each repo card names the upstream weight licence. The repos hold no upstream LICENSE file. `voiceclonnx/cosyvoice` has no card and no `license` field. Whether a licence fits a use case is the user's decision. [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated) gives the policy.
 
 | Engine | Upstream licence | Upstream source |
 |--------|------------------|-----------------|
