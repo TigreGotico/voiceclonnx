@@ -39,12 +39,11 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
 from voiceclonnx.audio import load_wav, save_wav
 
 # FACodec operates at 16 kHz, hop=200 samples
@@ -211,10 +210,7 @@ class FACodecAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         enc_f = _ENC_INT8 if self._quantized else _ENC_FP32
         tim_f = _TIMBRE_INT8 if self._quantized else _TIMBRE_FP32
@@ -226,10 +222,7 @@ class FACodecAdapter(VoiceClonerBase):
         qnt_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=qnt_f, revision=_HF_REVISION)
         dec_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=dec_f, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         self._enc_sess = ort.InferenceSession(enc_path, sess_options=sess_opts, providers=providers)

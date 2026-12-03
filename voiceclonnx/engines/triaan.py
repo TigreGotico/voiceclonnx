@@ -28,13 +28,12 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
 from voiceclonnx.audio import load_wav, save_wav
 
 # TriAAN-VC operates at 16 kHz throughout
@@ -172,10 +171,7 @@ class TriAANVCAdapter(VoiceClonerBase):
             if not path.is_file():
                 raise FileNotFoundError(f"TriAAN-VC model file not found: {path}")
             return str(path)
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
         return hf_hub_download(repo_id=_HF_REPO_ID, filename=filename, revision=_HF_REVISION)
 
     def _ensure_models(self) -> None:
@@ -195,10 +191,7 @@ class TriAANVCAdapter(VoiceClonerBase):
         pwg_path = self._resolve(_PWG_INT8 if self._quantized else _PWG_FP32)
         mel_stats_path = self._resolve(_MEL_STATS)
 
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         self._cpc_sess = ort.InferenceSession(

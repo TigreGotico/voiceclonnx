@@ -47,13 +47,12 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
 from voiceclonnx.audio import load_wav, save_wav
 
 # ---------------------------------------------------------------------------
@@ -295,10 +294,7 @@ class RVCAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx[rvc]"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         cv_file = _CONTENTVEC_INT8 if self._quantized else _CONTENTVEC_FP32
         rmvpe_file = _RMVPE_INT8 if self._quantized else _RMVPE_FP32
@@ -306,10 +302,7 @@ class RVCAdapter(VoiceClonerBase):
         cv_path = hf_hub_download(repo_id=_HF_BASE_REPO, filename=cv_file, revision=_HF_REVISION)
         rmvpe_path = hf_hub_download(repo_id=_HF_BASE_REPO, filename=rmvpe_file, revision=_HF_REVISION)
 
-        opts = ort.SessionOptions()
-        n = os.cpu_count() or 4
-        opts.inter_op_num_threads = n
-        opts.intra_op_num_threads = n
+        opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         self._cv_sess = ort.InferenceSession(cv_path, sess_options=opts, providers=providers)
@@ -330,10 +323,7 @@ class RVCAdapter(VoiceClonerBase):
 
         onnx_path = self._resolve_model_path(model_ref)
 
-        opts = ort.SessionOptions()
-        n = os.cpu_count() or 4
-        opts.inter_op_num_threads = n
-        opts.intra_op_num_threads = n
+        opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         sess = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=providers)

@@ -37,12 +37,11 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
 from voiceclonnx.audio import load_wav, save_wav
 
 # OpenVoice v2 operates at 22050 Hz
@@ -160,10 +159,7 @@ class OpenVoiceV2Adapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx[openvoice]"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         ref_file = _REF_ENC_INT8 if self._quantized else _REF_ENC_FP32
         conv_file = _CONVERTER_INT8 if self._quantized else _CONVERTER_FP32
@@ -171,10 +167,7 @@ class OpenVoiceV2Adapter(VoiceClonerBase):
         ref_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=ref_file, revision=_HF_REVISION)
         conv_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=conv_file, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
 
         providers = ["CPUExecutionProvider"]
 

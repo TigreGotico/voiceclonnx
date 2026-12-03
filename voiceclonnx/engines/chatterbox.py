@@ -24,13 +24,12 @@ Core deps: onnxruntime, numpy, soundfile, huggingface_hub.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import List, Optional
 
 import numpy as np
 
-from voiceclonnx.engines.base import VoiceClonerBase, EngineEntry, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
 from voiceclonnx.audio import load_wav, save_wav
 
 # Chatterbox outputs 24 kHz audio
@@ -121,10 +120,7 @@ class ChatterboxAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         if self._quantized:
             # INT8 variants: single self-contained files, no external-data sidecar
@@ -137,10 +133,7 @@ class ChatterboxAdapter(VoiceClonerBase):
             dec_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_ONNX, revision=_HF_REVISION)
             hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_DATA, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        n = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n
-        sess_opts.intra_op_num_threads = n
+        sess_opts = cpu_session_options()
         providers = self._providers or ["CPUExecutionProvider"]
 
         enc_sess = ort.InferenceSession(enc_path, sess_options=sess_opts, providers=providers)
