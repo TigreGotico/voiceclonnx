@@ -13,6 +13,7 @@ inference session management) belongs in the engine package itself.
 
 from __future__ import annotations
 
+import os
 import warnings
 from dataclasses import dataclass
 from typing import Dict, Type
@@ -53,6 +54,17 @@ def get_engine(alias: str) -> EngineEntry:
             f"Unknown engine {alias!r}. Known engines: {known or '(none registered)'}"
         )
     return ENGINE_REGISTRY[alias]
+
+
+def cpu_session_options():
+    """onnxruntime SessionOptions with one thread per CPU core."""
+    import onnxruntime as ort
+
+    opts = ort.SessionOptions()
+    n = os.cpu_count() or 4
+    opts.inter_op_num_threads = n
+    opts.intra_op_num_threads = n
+    return opts
 
 
 # ---------------------------------------------------------------------------

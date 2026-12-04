@@ -23,12 +23,11 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
 from voiceclonnx.audio import load_wav, save_wav
 
 # kNN-VC outputs 16 kHz audio (same rate as WavLM input)
@@ -146,10 +145,7 @@ class KNNVCAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx[knnvc]"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         wavlm_file = _WAVLM_INT8 if self._quantized else _WAVLM_FP32
         hifigan_file = _HIFIGAN_INT8 if self._quantized else _HIFIGAN_FP32
@@ -157,9 +153,7 @@ class KNNVCAdapter(VoiceClonerBase):
         wavlm_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=wavlm_file, revision=_HF_REVISION)
         hifigan_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=hifigan_file, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        sess_opts.inter_op_num_threads = os.cpu_count() or 4
-        sess_opts.intra_op_num_threads = os.cpu_count() or 4
+        sess_opts = cpu_session_options()
 
         providers = ["CPUExecutionProvider"]
 
