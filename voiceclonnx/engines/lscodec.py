@@ -18,61 +18,37 @@ Pipeline (pure onnxruntime + numpy, zero torch at runtime):
 4. **CTXVEC2WAV vocoder** (``lscodec_vocoder.onnx``) — VQ sequence + prompt
    features → 24 kHz waveform.
 
-Verified: the ONNX pipeline reproduces the upstream torch reference (speaker
-embedding cosine ≈ 0.97) and transfers the target voice (target-similarity
-≈ 0.54, well above the no-conversion floor).  See demo/SPEAKER_SIMILARITY.md.
+demo/SPEAKER_SIMILARITY.md gives the speaker similarity, and docs/QUANTS.md
+gives the WER.
 
 References
 ----------
 - https://github.com/X-LANCE/LSCodec-Inference  (MIT)
 - https://arxiv.org/abs/2410.15764
-- https://huggingface.co/TigreGotico/voiceclonnx-lscodec
+- https://huggingface.co/voiceclonnx/lscodec
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 _CONTENT_SR = 16000
 _PROMPT_SR = 16000
 _OUT_SR = 24000
 _PROMPT_WIN = 16000 * 4   # WavLM ONNX is exported at a fixed 4 s window
 
-_HF_REPO_ID = "TigreGotico/voiceclonnx-lscodec"
+_HF_REPO_ID = "voiceclonnx/lscodec"
+_HF_REVISION = "32ce6d5f1fd4dbfabb79ca4d04d914241f2b6584"
 
 _ENC_FP32, _ENC_INT8 = "lscodec_encoder.onnx", "lscodec_encoder_q8.onnx"
 _WL_FP32, _WL_INT8 = "wavlm_l6.onnx", "wavlm_l6_q8.onnx"
 _VOC_FP32, _VOC_INT8 = "lscodec_vocoder.onnx", "lscodec_vocoder_q8.onnx"
 _CODEBOOK = "codebook.npy"
-
-
-def _load_wav(path: str, target_sr: int) -> np.ndarray:
-    """Load *path* as float32 mono resampled to *target_sr*."""
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-    if sr != target_sr:
-        n_out = int(round(len(audio) * target_sr / sr))
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-    return audio.astype(np.float32)
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    import soundfile as sf
-
-    audio16 = (np.clip(audio, -1.0, 1.0) * 32767.0).astype(np.int16)
-    sf.write(str(path), audio16, sr, subtype="PCM_16")
 
 
 def _vq(means: np.ndarray, codebook: np.ndarray) -> np.ndarray:
@@ -114,24 +90,18 @@ class LSCodecAdapter(VoiceClonerBase):
                 "onnxruntime is required for engine='lscodec'. "
                 "Install it with: pip install voiceclonnx"
             ) from exc
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         enc = _ENC_INT8 if self._quantized else _ENC_FP32
         wl = _WL_INT8 if self._quantized else _WL_FP32
         voc = _VOC_INT8 if self._quantized else _VOC_FP32
 
-        enc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=enc)
-        wl_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=wl)
-        voc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=voc)
-        cb_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=_CODEBOOK)
+        enc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=enc, revision=_HF_REVISION)
+        wl_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=wl, revision=_HF_REVISION)
+        voc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=voc, revision=_HF_REVISION)
+        cb_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=_CODEBOOK, revision=_HF_REVISION)
 
-        opts = ort.SessionOptions()
-        n = os.cpu_count() or 4
-        opts.inter_op_num_threads = n
-        opts.intra_op_num_threads = n
+        opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
         self._enc_sess = ort.InferenceSession(enc_path, sess_options=opts, providers=providers)
         self._wl_sess = ort.InferenceSession(wl_path, sess_options=opts, providers=providers)
@@ -144,12 +114,12 @@ class LSCodecAdapter(VoiceClonerBase):
         self._ensure_models()
 
         # Content path: source -> means -> numpy VQ
-        src = _load_wav(str(audio), _CONTENT_SR)
+        src = load_wav(str(audio), _CONTENT_SR)
         means = self._enc_sess.run(None, {"audio": src[np.newaxis, np.newaxis, :]})[0][0]  # (L,64)
         vqvec = _vq(means, self._codebook)[np.newaxis].astype(np.float32)  # (1,L,64)
 
         # Prompt path: reference -> fixed 4 s window -> WavLM-Large layer 6
-        ref = _load_wav(str(reference_voice), _PROMPT_SR)
+        ref = load_wav(str(reference_voice), _PROMPT_SR)
         if len(ref) < _PROMPT_WIN:
             ref = np.pad(ref, (0, _PROMPT_WIN - len(ref)))
         else:
@@ -160,7 +130,7 @@ class LSCodecAdapter(VoiceClonerBase):
         wav = self._voc_sess.run(None, {"vqvec": vqvec, "prompt": prompt})[0][0]  # (T,)
 
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, wav.astype(np.float32), sr=_OUT_SR)
+        save_wav(out_path, wav.astype(np.float32), sr=_OUT_SR)
         return out_path
 
 
@@ -171,7 +141,7 @@ register_engine(
         description=(
             "LSCodec: speaker-decoupled discrete speech codec (Interspeech 2025). "
             "Encoder + numpy VQ + WavLM-prompt CTXVEC2WAV vocoder. Zero-shot "
-            "any-to-any VC at 24 kHz. ONNX from TigreGotico/voiceclonnx-lscodec. (MIT)"
+            "any-to-any VC at 24 kHz. ONNX from voiceclonnx/lscodec. (MIT)"
         ),
         extras="",
         onnx_native=True,

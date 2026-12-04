@@ -28,13 +28,13 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 # TriAAN-VC operates at 16 kHz throughout
 _TRIAAN_SR = 16000
@@ -45,7 +45,8 @@ _WIN_LENGTH = 400
 _CPC_HIDDEN = 256
 
 # HF repo housing the exported ONNX artifacts
-_HF_REPO_ID = "TigreGotico/voiceclonnx-triaan-vc"
+_HF_REPO_ID = "voiceclonnx/triaan-vc"
+_HF_REVISION = "0ecc46e234700b0cb4637f85bbf6603dc297f0b4"
 
 # Component filenames
 _CPC_FP32 = "cpc_encoder.onnx"
@@ -57,39 +58,10 @@ _PWG_INT8 = "pwg_vocoder_q8.onnx"
 _MEL_STATS = "mel_stats.npy"
 
 
-# ---------------------------------------------------------------------------
-# Audio I/O helpers
-# ---------------------------------------------------------------------------
-
-
-def _load_wav(path: str, target_sr: int = _TRIAAN_SR) -> np.ndarray:
-    """Load a WAV file, resample to *target_sr*, return float32 mono array."""
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-
-    if sr != target_sr:
-        n_out = int(len(audio) * target_sr / sr)
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-
-    # Normalise peak amplitude
+def _peak_normalise(audio: np.ndarray) -> np.ndarray:
+    """Scale *audio* so that its peak is 0.99, as the TriAAN-VC models expect."""
     peak = np.abs(audio).max()
-    if peak > 0:
-        audio = audio / peak * 0.99
-    return audio.astype(np.float32)
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    import soundfile as sf
-
-    audio_int16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-    sf.write(str(path), audio_int16, sr, subtype="PCM_16")
+    return (audio / peak * 0.99).astype(np.float32) if peak > 0 else audio
 
 
 # ---------------------------------------------------------------------------
@@ -159,8 +131,12 @@ class TriAANVCAdapter(VoiceClonerBase):
     ----------
     quantized:
         Use INT8 quantized ONNX models (default ``False``).
+    model_dir:
+        Local directory that holds the ONNX files and ``mel_stats.npy``.
+        When set, the adapter loads the files from it and does not download
+        from the Hugging Face Hub.
     **cfg:
-        Additional keyword arguments stored but not used.
+        Unknown keyword arguments; each one causes a warning.
 
     Architecture
     ------------
@@ -172,9 +148,10 @@ class TriAANVCAdapter(VoiceClonerBase):
 
     _sample_rate = _TRIAAN_SR
 
-    def __init__(self, quantized: bool = False, **cfg):
+    def __init__(self, quantized: bool = False, model_dir: Optional[str] = None, **cfg):
         super().__init__(**cfg)
         self._quantized = quantized
+        self._model_dir = Path(model_dir) if model_dir is not None else None
         self._cpc_sess = None
         self._triaan_sess = None
         self._pwg_sess = None
@@ -186,6 +163,16 @@ class TriAANVCAdapter(VoiceClonerBase):
     # ------------------------------------------------------------------
     # Lazy model loading
     # ------------------------------------------------------------------
+
+    def _resolve(self, filename: str) -> str:
+        """Return the local path of *filename*, from ``model_dir`` or the Hub."""
+        if self._model_dir is not None:
+            path = self._model_dir / filename
+            if not path.is_file():
+                raise FileNotFoundError(f"TriAAN-VC model file not found: {path}")
+            return str(path)
+        from huggingface_hub import hf_hub_download
+        return hf_hub_download(repo_id=_HF_REPO_ID, filename=filename, revision=_HF_REVISION)
 
     def _ensure_models(self) -> None:
         if self._cpc_sess is not None:
@@ -199,24 +186,12 @@ class TriAANVCAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx[triaan]"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        cpc_path = self._resolve(_CPC_INT8 if self._quantized else _CPC_FP32)
+        triaan_path = self._resolve(_TRIAAN_INT8 if self._quantized else _TRIAAN_FP32)
+        pwg_path = self._resolve(_PWG_INT8 if self._quantized else _PWG_FP32)
+        mel_stats_path = self._resolve(_MEL_STATS)
 
-        cpc_file = _CPC_INT8 if self._quantized else _CPC_FP32
-        triaan_file = _TRIAAN_INT8 if self._quantized else _TRIAAN_FP32
-        pwg_file = _PWG_INT8 if self._quantized else _PWG_FP32
-
-        cpc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=cpc_file)
-        triaan_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=triaan_file)
-        pwg_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=pwg_file)
-        mel_stats_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=_MEL_STATS)
-
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         self._cpc_sess = ort.InferenceSession(
@@ -364,8 +339,8 @@ class TriAANVCAdapter(VoiceClonerBase):
             Absolute path to the written output file.
         """
         # Load both audio files at 16 kHz
-        src_wav = _load_wav(str(audio), target_sr=_TRIAAN_SR)
-        ref_wav = _load_wav(str(reference_voice), target_sr=_TRIAAN_SR)
+        src_wav = _peak_normalise(load_wav(str(audio), target_sr=_TRIAAN_SR))
+        ref_wav = _peak_normalise(load_wav(str(reference_voice), target_sr=_TRIAAN_SR))
 
         # Extract CPC features; CPC ONNX returns (1, T, 256), TriAAN expects (1, 256, T)
         # CPC ONNX returns (1, T, 256); TriAAN ONNX expects channels-first (1, 256, T)
@@ -391,7 +366,7 @@ class TriAANVCAdapter(VoiceClonerBase):
 
         # Write output
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, waveform, sr=_TRIAAN_SR)
+        save_wav(out_path, waveform, sr=_TRIAAN_SR)
         return out_path
 
 
@@ -406,7 +381,7 @@ register_engine(
         description=(
             "TriAAN-VC: CPC encoder + Triple Adaptive Attention Normalization decoder "
             "+ ParallelWaveGAN vocoder. Zero-shot any-to-any VC at 16 kHz. "
-            "ONNX artifacts from TigreGotico/voiceclonnx-triaan-vc. "
+            "ONNX artifacts from voiceclonnx/triaan-vc. "
             "(winddori2002 et al., ICASSP 2023, MIT license)"
         ),
         extras="",

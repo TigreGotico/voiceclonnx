@@ -17,25 +17,27 @@ audio's prompt tokens are concatenated directly with the target prompt tokens
 and fed straight to the decoder — bypassing the generation loop entirely.
 No tokenizer.json is downloaded or parsed.
 
-Models: ``TigreGotico/voiceclonnx-chatterbox`` (HF, Apache-2.0).
+Models: ``voiceclonnx/chatterbox`` (HF, Apache-2.0).
 Output sample rate: 24 kHz.
 Core deps: onnxruntime, numpy, soundfile, huggingface_hub.
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
+from typing import List, Optional
 
 import numpy as np
 
-from voiceclonnx.engines.base import VoiceClonerBase, EngineEntry, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 # Chatterbox outputs 24 kHz audio
 _CHATTERBOX_SR = 24000
 
 # HF model repo hosting the ONNX files
-_HF_MODEL_ID = "TigreGotico/voiceclonnx-chatterbox"
+_HF_MODEL_ID = "voiceclonnx/chatterbox"
+_HF_REVISION = "8db57b78a6fd3a2d0d66de8bb3b78eb31bb5cfc2"
 
 # ONNX filenames within the ``onnx/`` subdirectory of the repo — fp32 variants
 _SPEECH_ENC_ONNX = "onnx/speech_encoder.onnx"
@@ -46,40 +48,6 @@ _COND_DEC_DATA = "onnx/conditional_decoder.onnx_data"
 # INT8 quantized variants (single self-contained files, no external data)
 _SPEECH_ENC_Q8_ONNX = "onnx/speech_encoder_q8.onnx"
 _COND_DEC_Q8_ONNX = "onnx/conditional_decoder_q8.onnx"
-
-
-# ---------------------------------------------------------------------------
-# Audio I/O helpers (soundfile + numpy; no librosa)
-# ---------------------------------------------------------------------------
-
-
-def _load_wav(path: str, target_sr: int = _CHATTERBOX_SR) -> np.ndarray:
-    """Load *path* as float32 mono, resampling to *target_sr* if needed.
-
-    Uses linear interpolation for resampling — sufficient quality for the
-    speech-encoder input (band-limited speech signal).
-    """
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-    if sr != target_sr:
-        n_out = int(round(len(audio) * target_sr / sr))
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-    return audio
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    """Write *audio* (float32) as a 16-bit PCM WAV to *path*."""
-    import soundfile as sf
-
-    audio_clipped = np.clip(audio, -1.0, 1.0)
-    sf.write(str(path), audio_clipped, sr, subtype="PCM_16")
 
 
 # ---------------------------------------------------------------------------
@@ -105,13 +73,17 @@ class ChatterboxAdapter(VoiceClonerBase):
     quantized:
         When ``True``, load the INT8-quantized variants
         (``speech_encoder_q8.onnx`` + ``conditional_decoder_q8.onnx``) from
-        ``TigreGotico/voiceclonnx-chatterbox``.  INT8 reduces total model size from
-        ~1 081 MB to ~468 MB (57% saving) with identical WER on reference clips.
+        ``voiceclonnx/chatterbox``.  docs/QUANTS.md gives the fp32 and INT8 WER.
     exaggeration:
         Voice-exaggeration scalar (default ``0.6``).  Stored for API
         compatibility; the conditional decoder does not expose this as a
         direct ONNX input — it is encoded into the speaker embeddings at
         training time.
+    providers:
+        onnxruntime execution providers. Defaults to CPU. Pass
+        ``["CUDAExecutionProvider", "CPUExecutionProvider"]`` (with
+        ``onnxruntime-gpu`` installed) to run on a GPU, which is worth it for
+        batch conversion — cloning is otherwise CPU-bound.
     **cfg:
         Additional keyword arguments stored but not forwarded.
     """
@@ -122,11 +94,13 @@ class ChatterboxAdapter(VoiceClonerBase):
         self,
         quantized: bool = False,
         exaggeration: float = 0.6,
+        providers: Optional[List[str]] = None,
         **cfg,
     ):
         super().__init__(**cfg)
         self._quantized = quantized
         self._exaggeration = exaggeration
+        self._providers = providers
         self._speech_enc_sess = None
         self._cond_dec_sess = None
 
@@ -146,34 +120,30 @@ class ChatterboxAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         if self._quantized:
             # INT8 variants: single self-contained files, no external-data sidecar
-            enc_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_SPEECH_ENC_Q8_ONNX)
-            dec_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_Q8_ONNX)
+            enc_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_SPEECH_ENC_Q8_ONNX, revision=_HF_REVISION)
+            dec_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_Q8_ONNX, revision=_HF_REVISION)
         else:
             # fp32 variants: main .onnx + external-data sidecar (must be co-located)
-            enc_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_SPEECH_ENC_ONNX)
-            hf_hub_download(repo_id=_HF_MODEL_ID, filename=_SPEECH_ENC_DATA)
-            dec_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_ONNX)
-            hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_DATA)
+            enc_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_SPEECH_ENC_ONNX, revision=_HF_REVISION)
+            hf_hub_download(repo_id=_HF_MODEL_ID, filename=_SPEECH_ENC_DATA, revision=_HF_REVISION)
+            dec_path = hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_ONNX, revision=_HF_REVISION)
+            hf_hub_download(repo_id=_HF_MODEL_ID, filename=_COND_DEC_DATA, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        n = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n
-        sess_opts.intra_op_num_threads = n
-        providers = ["CPUExecutionProvider"]
+        sess_opts = cpu_session_options()
+        providers = self._providers or ["CPUExecutionProvider"]
 
-        self._speech_enc_sess = ort.InferenceSession(
-            enc_path, sess_options=sess_opts, providers=providers
-        )
-        self._cond_dec_sess = ort.InferenceSession(
-            dec_path, sess_options=sess_opts, providers=providers
-        )
+        enc_sess = ort.InferenceSession(enc_path, sess_options=sess_opts, providers=providers)
+        dec_sess = ort.InferenceSession(dec_path, sess_options=sess_opts, providers=providers)
+        # Publish both or neither. Assigning the encoder before the decoder is built leaves the
+        # adapter half-initialised when the decoder raises (an out-of-memory session init on a
+        # busy GPU, say): the `is not None` guard above then short-circuits every retry while
+        # the decoder is still None, and each clone dies on `NoneType.run` instead of surfacing
+        # the original error.
+        self._speech_enc_sess, self._cond_dec_sess = enc_sess, dec_sess
 
     # ------------------------------------------------------------------
     # Speaker encoding
@@ -230,8 +200,8 @@ class ChatterboxAdapter(VoiceClonerBase):
         self._ensure_models()
 
         # Load both audio clips at 24 kHz (speech encoder input rate)
-        src_wav = _load_wav(str(audio), target_sr=_CHATTERBOX_SR)
-        ref_wav = _load_wav(str(reference_voice), target_sr=_CHATTERBOX_SR)
+        src_wav = load_wav(str(audio), target_sr=_CHATTERBOX_SR)
+        ref_wav = load_wav(str(reference_voice), target_sr=_CHATTERBOX_SR)
 
         # Encode target (reference) speaker — speaker conditioning
         tgt_cond_emb, tgt_prompt_token, tgt_x_vector, tgt_prompt_feat = self._embed_speaker(ref_wav)
@@ -254,7 +224,7 @@ class ChatterboxAdapter(VoiceClonerBase):
         wav = np.squeeze(wav, axis=0)  # (1, T) -> (T,)
 
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, wav, sr=_CHATTERBOX_SR)
+        save_wav(out_path, wav, sr=_CHATTERBOX_SR)
         return out_path
 
 
@@ -268,9 +238,9 @@ register_engine(
         adapter_class=ChatterboxAdapter,
         description=(
             "Chatterbox AR codec-LM (Resemble AI). ONNX export via "
-            "TigreGotico/voiceclonnx-chatterbox (HF). Voice conversion at 24 kHz. "
+            "voiceclonnx/chatterbox (HF). Voice conversion at 24 kHz. "
             "VC path only — no tokenizer, no LLM generation loop. "
-            "INT8 quantized variant available via quantized=True (57% smaller, same WER)."
+            "INT8 quantized variant available via quantized=True."
         ),
         extras="",
         onnx_native=True,

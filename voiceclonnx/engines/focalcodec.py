@@ -25,23 +25,24 @@ References
 ----------
 - https://github.com/lucadellalib/focalcodec
 - https://arxiv.org/abs/2502.04465
-- https://huggingface.co/TigreGotico/voiceclonnx-focalcodec
+- https://huggingface.co/voiceclonnx/focalcodec
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 # FocalCodec operates at 16 kHz; Vocos hop=320 → 50 Hz feature rate
 _FC_SR = 16000
 
 # HF repo housing the exported ONNX artifacts
-_HF_REPO_ID = "TigreGotico/voiceclonnx-focalcodec"
+_HF_REPO_ID = "voiceclonnx/focalcodec"
+_HF_REVISION = "cd6970c6d6aa15f1586493ae73961add44ef63e9"
 
 # Paths within the HF repo
 _ENC_FP32 = "focalcodec_encoder.onnx"
@@ -55,36 +56,6 @@ _N_FFT = 1024
 _HOP_LENGTH = 320
 _WIN_LENGTH = 1024
 _NON_CAUSAL_PAD = (_WIN_LENGTH - _HOP_LENGTH) // 2  # 352
-
-
-# ---------------------------------------------------------------------------
-# Audio I/O helpers
-# ---------------------------------------------------------------------------
-
-
-def _load_wav(path: str, target_sr: int = _FC_SR) -> np.ndarray:
-    """Load *path* as float32 mono, resample to *target_sr*."""
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-    if sr != target_sr:
-        n_out = int(len(audio) * target_sr / sr)
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-    return audio
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    """Write *audio* float32 as 16-bit PCM WAV to *path*."""
-    import soundfile as sf
-
-    audio_int16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-    sf.write(str(path), audio_int16, sr, subtype="PCM_16")
 
 
 # ---------------------------------------------------------------------------
@@ -218,9 +189,8 @@ class FocalCodecAdapter(VoiceClonerBase):
     ----------
     quantized:
         Use INT8 quantized ONNX models (default ``False``).
-        **Not recommended for production** — INT8 degrades WER significantly
-        (benchmark: 31% int8 vs 15% fp32).  Prefer fp32.
-        See demo/QUANTS.md for the full comparison.
+        **Not recommended for production.** docs/QUANTS.md gives the fp32
+        and INT8 WER.
     k:
         Number of nearest neighbours for the kNN matching step (default 4).
     **cfg:
@@ -257,21 +227,15 @@ class FocalCodecAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx[focalcodec]"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         enc_file = _ENC_INT8 if self._quantized else _ENC_FP32
         voc_file = _VOC_INT8 if self._quantized else _VOC_FP32
 
-        enc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=enc_file)
-        voc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=voc_file)
+        enc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=enc_file, revision=_HF_REVISION)
+        voc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=voc_file, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
 
         providers = ["CPUExecutionProvider"]
 
@@ -327,8 +291,8 @@ class FocalCodecAdapter(VoiceClonerBase):
         str
             Absolute path to the written output file.
         """
-        src_wav = _load_wav(str(audio), target_sr=_FC_SR)
-        ref_wav = _load_wav(str(reference_voice), target_sr=_FC_SR)
+        src_wav = load_wav(str(audio), target_sr=_FC_SR)
+        ref_wav = load_wav(str(reference_voice), target_sr=_FC_SR)
 
         # Encode
         src_feats = self._encode(src_wav)    # (T_src, 1024)
@@ -341,7 +305,7 @@ class FocalCodecAdapter(VoiceClonerBase):
         waveform = self._decode(matched)     # (samples,)
 
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, waveform, sr=_FC_SR)
+        save_wav(out_path, waveform, sr=_FC_SR)
         return out_path
 
 
@@ -356,7 +320,7 @@ register_engine(
         description=(
             "FocalCodec: WavLM encoder + kNN cosine matching (pure numpy) + "
             "Vocos ISTFT decoder.  Zero-shot any-to-any VC at 16 kHz. "
-            "ONNX artifacts from TigreGotico/voiceclonnx-focalcodec. "
+            "ONNX artifacts from voiceclonnx/focalcodec. "
             "(Della Libera et al., NeurIPS 2025, Apache-2.0)"
         ),
         extras="",

@@ -1,139 +1,111 @@
-# voiceclonnx — documentation
+# voiceclonnx documentation
+<!-- agent-hint
+covers: reading order, quickstart, engine families, install extras, weight licences
+verify: python scripts/check_doc_example.py docs/index.md
+-->
 
-Pure-ONNX multi-engine voice conversion library. Audio-to-audio only: converts
-the voice in an existing speech file to sound like a reference speaker. Text-driven
-synthesis is out of scope.
+voiceclonnx changes the voice in a speech file to the voice of a reference speaker, with 10 ONNX engines behind one API and no PyTorch at runtime.
 
-Runtime requirements: `onnxruntime`, `numpy`, `soundfile`, `huggingface_hub` only.
-No PyTorch, no CUDA driver required for inference.
-
----
-
-## Contents
-
-| Document | What it covers |
-|----------|---------------|
-| [api.md](api.md) | `VoiceCloner` facade, `VoiceClonerBase`, `EngineEntry`, registry functions |
-| [engines/](engines/) | Per-engine guides — config keys, model info, WER, CLI example, troubleshooting |
-| [QUANTS.md](QUANTS.md) | fp32 vs INT8 WER and size comparison across all engines |
-| [converting.md](converting.md) | Export → parity → quantize → push → adapter toolchain for adding engines |
-| [../demo/README.md](../demo/README.md) | Listen to every engine without installing |
-| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Contribution checklist: adding an engine, running tests, the demo/verify gate |
-
----
-
-## Install
+## Quickstart
 
 ```bash
 pip install voiceclonnx
 ```
 
-One command installs every engine. ONNX models are downloaded on first use.
+```python
+from pathlib import Path
+from urllib.request import urlretrieve
 
-| Extra | Purpose |
-|-------|---------|
-| `pip install "voiceclonnx[convert]"` | Export toolchain (torch, onnx, transformers, librosa) |
-| `pip install "voiceclonnx[bench]"` | Benchmark / demo generation (faster-whisper, edge-tts) |
-| `pip install "voiceclonnx[test]"` | Test suite (pytest, faster-whisper, edge-tts) |
+from voiceclonnx import VoiceCloner
+from voiceclonnx.engines.base import ENGINE_REGISTRY
 
----
+clips = "https://raw.githubusercontent.com/TigreGotico/voiceclonnx/0078dec/demo/"
+source, _ = urlretrieve(clips + "source.wav")
+reference, _ = urlretrieve(clips + "reference_aria.wav")
+
+print(sorted(ENGINE_REGISTRY))
+cloner = VoiceCloner(engine="knnvc")
+out = cloner.clone_voice(source, reference, "out.wav")
+print(Path(out).name, cloner.sample_rate)
+```
+
+```text
+['bicodec', 'chatterbox', 'cosyvoice', 'facodec', 'focalcodec', 'knnvc', 'lscodec', 'openvoice', 'rvc', 'triaan']
+out.wav 16000
+```
+
+## Pages
+
+| Page | Contents |
+|------|----------|
+| [api.md](api.md) | `VoiceCloner`, `VoiceClonerBase`, `EngineEntry`, the registry functions |
+| [QUANTS.md](QUANTS.md) | fp32 and INT8 WER for each engine |
+| [converting.md](converting.md) | Export, parity check, quantization and upload of a new engine |
+| [engines/facodec.md](engines/facodec.md) | One page for each engine, from facodec to rvc |
+| [../demo/README.md](../demo/README.md) | Every engine on the same two voices, as audio players |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to contribute |
+
+## Install extras
+
+| Command | Gives |
+|---------|-------|
+| `pip install voiceclonnx` | All 10 engines: `numpy`, `onnxruntime`, `scipy`, `soundfile`, `huggingface_hub` |
+| `pip install "voiceclonnx[bench]"` | Demo and benchmark tools: `faster-whisper`, `edge-tts` |
+| `uv pip install -e ".[convert]"` | The export toolchain, from a checkout: `torch`, `onnx`, `transformers`, `librosa` |
+| `uv pip install -e ".[test]"` | The test suite, from a checkout |
+
+The wheel holds only the `voiceclonnx` package. The `conversion/`, `demo/` and `tests/` directories are in the repository only.
 
 ## Engine families
 
-The 10 built-in engines fall into six architectural families. Understanding the
-family determines which tradeoffs apply.
+### kNN feature swap: `knnvc`, `focalcodec`
 
-### kNN feature-swap (`knnvc`, `focalcodec`)
+The encoder turns the source and the reference into feature frames. numpy replaces each source frame with the mean of its nearest reference frames. A vocoder turns the matched frames into audio.
 
-Extract dense SSL features from source and reference audio, replace each source
-frame with the nearest-neighbour average from the reference feature set, then
-vocoder back to waveform. The matching step is pure numpy — no ONNX at match time.
+- `knnvc`: WavLM-Large layer 6, L2 distance, HiFi-GAN vocoder.
+- `focalcodec`: WavLM encoder, cosine distance, Vocos ISTFT vocoder.
 
-- **knnvc** — WavLM-Large layer-6 + L2-kNN + HiFi-GAN vocoder. Fast, light,
-  the classic kNN-VC reference implementation.
-- **focalcodec** — WavLM encoder + cosine-kNN + Vocos ISTFT vocoder. NeurIPS 2025
-  architecture with continuous pre-quantization features.
+### Factorized codec: `facodec`, `bicodec`
 
-### Factorized codec (`facodec`, `bicodec`)
+The codec splits speech into separate parts, for example content and timbre. The engine takes the speaker part from the reference and decodes. There is no token generation loop.
 
-Encode speech into factorized subspaces (content / prosody / timbre / speaker),
-swap the speaker or timbre component from the reference, decode the combination.
-No AR generation — single forward pass per segment.
+- `facodec`: the NaturalSpeech 3 codec, with prosody, content, timbre and acoustic-detail parts.
+- `bicodec`: the SparkTTS codec. Semantic tokens hold the content and global tokens hold the speaker. Its weights are CC BY-NC-SA 4.0, for non-commercial use only.
 
-- **facodec** — NaturalSpeech 3 factorized VQ (4 subspaces). 0% WER, highly
-  recommended for quality.
-- **bicodec** — SparkTTS BiCodec: semantic tokens (content) + global tokens
-  (speaker). CC BY-NC-SA 4.0 weights (non-commercial).
+### Flow matching and tone-color transfer: `cosyvoice`, `openvoice`
 
-### Flow-matching (`cosyvoice`, `openvoice`, `triaan`)
+- `cosyvoice`: CosyVoice. Content tokens and a speaker embedding go to a flow-matching decoder (ODE steps), then a HiFi-GAN vocoder. numpy does the STFT and the ISTFT.
+- `openvoice`: OpenVoice v2. A reference encoder gives a tone-color embedding, and a VITS-style converter with a built-in HiFi-GAN gives the waveform.
 
-Encoder–flow-decoder architectures that model the conditional distribution from
-content features and speaker embedding to waveform via normalizing flows or
-flow-matching (ODE solver).
+### Attention normalization: `triaan`
 
-- **cosyvoice** — FunAudioLLM CosyVoice non-AR VC via ODE flow-matching at
-  22 kHz. STFT/ISTFT computed in numpy (opset limitation).
-- **openvoice** — MyShell OpenVoice v2 tone-color transfer. 0% WER, 22 kHz.
-- **triaan** — Triple Adaptive Attention Normalization (ICASSP 2023) + CPC
-  encoder + ParallelWaveGAN vocoder.
+- `triaan`: TriAAN-VC. A CPC encoder, a Triple Adaptive Attention Normalization decoder and a ParallelWaveGAN vocoder.
 
-### AR codec-LM (`chatterbox`)
+### Codec LM, voice-conversion path: `chatterbox`
 
-Autoregressive language model over audio codec tokens. Transfers both voice
-timbre and speaking style (prosody, expressiveness).
+- `chatterbox`: Chatterbox from Resemble AI. voiceclonnx runs only the speech encoder and the conditional decoder. The language model and the tokenizer do not run.
 
-- **chatterbox** — Resemble AI Chatterbox AR codec-LM. 24 kHz. INT8 available
-  (no INT8 variants published upstream). Configurable exaggeration factor.
+### Speaker-decoupled codec: `lscodec`
 
-### Speaker-decoupled codec (`lscodec`)
+- `lscodec`: LSCodec. Its content tokens carry no speaker, so the vocoder adds the reference speaker. One codebook, a numpy VQ step and a WavLM-prompted vocoder at 24 kHz.
 
-A discrete codec whose content tokens are trained to be speaker-agnostic, so
-resynthesis with a different speaker prompt performs the conversion directly.
-Single codebook, no multi-stream token swap.
+### Any-to-one: `rvc`
 
-- **lscodec** — encoder (raw audio → 64-d tokens) + numpy VQ (300 codebook) +
-  WavLM-prompt CTXVEC2WAV vocoder at 24 kHz. Strongest timbre transfer of the
-  codec engines; trades ~35% WER for it.
+- `rvc`: RVC. The target speaker is in a voice model, so `reference_voice` is a path to an `.onnx` voice model or an HF repo ID, not an audio file. The ContentVec and RMVPE base models download from `voiceclonnx/rvc`. The output rate is 40 or 48 kHz, from the voice model.
 
-### Any-to-ONE (`rvc`)
+## Weight licences
 
-The target speaker identity is baked into a per-voice model; `reference_voice`
-is a model path (`.onnx` file or HF repo ID), not an audio file. Thousands of
-community-trained RVC voice models exist on Hugging Face.
+Each engine downloads its ONNX models from a public `voiceclonnx/<engine>` repo on Hugging Face, at a pinned revision. Three engines use another repo name: `openvoice` uses `voiceclonnx/openvoice-v2`, `knnvc` uses `voiceclonnx/knn-vc` and `triaan` uses `voiceclonnx/triaan-vc`. The `license` field of each repo card names the upstream weight licence. The repos hold no upstream LICENSE file. `voiceclonnx/cosyvoice` has no card and no `license` field. Whether a licence fits a use case is the user's decision. [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated) gives the policy.
 
-- **rvc** — ContentVec-768 content encoder + RMVPE pitch estimator + VITS
-  synthesizer. 40 kHz (v2-40k) or 48 kHz (v2-48k).
-
----
-
-## Engine table
-
-| Alias | Family | Sample rate | WER | INT8 | License |
-|-------|--------|-------------|-----|------|---------|
-| `facodec` | Factorized codec | 16 kHz | 0% | ✅ | Apache-2.0 |
-| `openvoice` | Flow-matching | 22 kHz | 0% | ✅ | MIT |
-| `chatterbox` | AR codec-LM | 24 kHz | 4–8% | ✅ INT8 | Apache-2.0 |
-| `triaan` | Flow-matching | 16 kHz | 4% | ✅ | MIT |
-| `cosyvoice` | Flow-matching | 22 kHz | 8% | ⚠ degrades | Apache-2.0 |
-| `bicodec` | Factorized codec | 16 kHz | 12% | ✅ | CC BY-NC-SA 4.0 |
-| `knnvc` | kNN feature-swap | 16 kHz | 12–15% | ✅ | MIT |
-| `focalcodec` | kNN feature-swap | 16 kHz | 15–19% | ⚠ degrades | Apache-2.0 |
-| `lscodec` | Speaker-decoupled codec | 24 kHz | ~35% | ✅ | MIT |
-| `rvc` | Any-to-ONE | 40/48 kHz | 38%† | ✅ (base) | MIT |
-
-†rvc WER is model-dependent; value from sample community model.
-
----
-
-## Weight-license policy
-
-voiceclonnx never redistributes model weights without redistribution rights.
-
-- **Distributable** — MIT / Apache / BSD / CC-BY upstream license. ONNX weights
-  are published to `TigreGotico/voiceclonnx-<engine>` on HF Hub and downloaded
-  automatically on first use.
-- **Local-only weights** — NC/ND/unlicensed upstream. The export script runs
-  locally; `push_models` refuses to upload; the adapter loads from the local
-  `model_dir` config key.
-
-Full details: [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated).
+| Engine | Upstream licence | Upstream source |
+|--------|------------------|-----------------|
+| `bicodec` | CC BY-NC-SA 4.0 | [SparkAudio/Spark-TTS-0.5B](https://huggingface.co/SparkAudio/Spark-TTS-0.5B) card |
+| `chatterbox` | MIT | [resemble-ai/chatterbox LICENSE](https://github.com/resemble-ai/chatterbox/blob/master/LICENSE) |
+| `cosyvoice` | Apache-2.0 | [FunAudioLLM/CosyVoice-300M](https://huggingface.co/FunAudioLLM/CosyVoice-300M) card |
+| `facodec` | Apache-2.0 | [amphion/naturalspeech3_facodec](https://huggingface.co/amphion/naturalspeech3_facodec) card |
+| `focalcodec` | Apache-2.0 | [lucadellalib/focalcodec LICENSE](https://github.com/lucadellalib/focalcodec/blob/main/LICENSE) |
+| `knnvc` | MIT | [bshall/knn-vc LICENSE](https://github.com/bshall/knn-vc/blob/master/LICENSE) |
+| `lscodec` | MIT | [X-LANCE/LSCodec-Inference LICENSE](https://github.com/X-LANCE/LSCodec-Inference/blob/main/LICENSE) |
+| `openvoice` | MIT | [myshell-ai/OpenVoice LICENSE](https://github.com/myshell-ai/OpenVoice/blob/main/LICENSE) |
+| `rvc` | MIT (ContentVec), Apache-2.0 (RMVPE) | [contentvec LICENSE](https://github.com/auspicious3000/contentvec/blob/main/LICENSE), [RMVPE LICENSE](https://github.com/Dream-High/RMVPE/blob/main/LICENSE) |
+| `triaan` | MIT | [winddori2002/TriAAN-VC LICENSE](https://github.com/winddori2002/TriAAN-VC/blob/main/LICENSE) |

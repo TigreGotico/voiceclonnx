@@ -37,18 +37,19 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 # OpenVoice v2 operates at 22050 Hz
 _OV2_SR = 22050
 
 # HF repo housing the exported ONNX artifacts
-_HF_REPO_ID = "TigreGotico/voiceclonnx-openvoice-v2"
+_HF_REPO_ID = "voiceclonnx/openvoice-v2"
+_HF_REVISION = "34d010c192c97f763207f488f6057fd07fee42ad"
 
 # Paths within the HF repo
 _REF_ENC_FP32 = "tone_ref_encoder.onnx"
@@ -111,38 +112,6 @@ def _compute_linear_spec(
 
 
 # ---------------------------------------------------------------------------
-# Audio I/O helpers
-# ---------------------------------------------------------------------------
-
-
-def _load_wav(path: str, target_sr: int = _OV2_SR) -> np.ndarray:
-    """Load a WAV file, resample to *target_sr*, return float32 mono array."""
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-
-    if sr != target_sr:
-        n_out = int(len(audio) * target_sr / sr)
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-
-    return audio
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    """Write *audio* (float32) as 16-bit PCM WAV."""
-    import soundfile as sf
-
-    audio_int16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-    sf.write(str(path), audio_int16, sr, subtype="PCM_16")
-
-
-# ---------------------------------------------------------------------------
 # Adapter
 # ---------------------------------------------------------------------------
 
@@ -190,21 +159,15 @@ class OpenVoiceV2Adapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx[openvoice]"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         ref_file = _REF_ENC_INT8 if self._quantized else _REF_ENC_FP32
         conv_file = _CONVERTER_INT8 if self._quantized else _CONVERTER_FP32
 
-        ref_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=ref_file)
-        conv_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=conv_file)
+        ref_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=ref_file, revision=_HF_REVISION)
+        conv_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=conv_file, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
 
         providers = ["CPUExecutionProvider"]
 
@@ -264,8 +227,8 @@ class OpenVoiceV2Adapter(VoiceClonerBase):
         str
             Absolute path to the written output file.
         """
-        src_wav = _load_wav(str(audio), target_sr=_OV2_SR)
-        ref_wav = _load_wav(str(reference_voice), target_sr=_OV2_SR)
+        src_wav = load_wav(str(audio), target_sr=_OV2_SR)
+        ref_wav = load_wav(str(reference_voice), target_sr=_OV2_SR)
 
         # Extract tone-color embeddings
         src_tone = self._extract_tone_embedding(src_wav)   # (1, 256)
@@ -294,7 +257,7 @@ class OpenVoiceV2Adapter(VoiceClonerBase):
         waveform = ort_out[0][0, 0]  # (samples,) float32
 
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, waveform, sr=_OV2_SR)
+        save_wav(out_path, waveform, sr=_OV2_SR)
         return out_path
 
 
@@ -310,7 +273,7 @@ register_engine(
             "OpenVoice v2 tone-color converter: reference encoder (linear spec -> "
             "256-dim tone-color embedding) + VITS-style flow with HiFi-GAN vocoder. "
             "Zero-shot any-to-any VC at 22050 Hz. "
-            "ONNX artifacts from TigreGotico/voiceclonnx-openvoice-v2. "
+            "ONNX artifacts from voiceclonnx/openvoice-v2. "
             "(myshell-ai/OpenVoice, MIT license)"
         ),
         extras="",

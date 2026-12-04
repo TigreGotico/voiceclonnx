@@ -1,0 +1,16 @@
+name: Type Check
+
+on:
+  pull_request:
+    branches: [dev, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  type_check:
+    uses: OpenVoiceOS/gh-automations/.github/workflows/type-check.yml@dev
+    with:
+      mypy_args: 'voiceclonnx'

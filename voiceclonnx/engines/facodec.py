@@ -34,17 +34,17 @@ References
 - https://huggingface.co/amphion/naturalspeech3_facodec
 - https://github.com/open-mmlab/Amphion
 - https://arxiv.org/abs/2403.03100
-- https://huggingface.co/TigreGotico/voiceclonnx-facodec
+- https://huggingface.co/voiceclonnx/facodec
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 # FACodec operates at 16 kHz, hop=200 samples
 _FA_SR = 16000
@@ -56,7 +56,8 @@ _FA_FMIN = 0.0
 _FA_FMAX = 8000.0
 
 # HF repo housing the exported ONNX artifacts
-_HF_REPO_ID = "TigreGotico/voiceclonnx-facodec"
+_HF_REPO_ID = "voiceclonnx/facodec"
+_HF_REVISION = "14d48bc77685c763692015f4518007d30eb4bcb1"
 
 _ENC_FP32 = "facodec_encoder.onnx"
 _ENC_INT8 = "facodec_encoder_q8.onnx"
@@ -66,36 +67,6 @@ _QUANT_FP32 = "facodec_quantize.onnx"
 _QUANT_INT8 = "facodec_quantize_q8.onnx"
 _DEC_FP32 = "facodec_decoder.onnx"
 _DEC_INT8 = "facodec_decoder_q8.onnx"
-
-
-# ---------------------------------------------------------------------------
-# Audio I/O helpers
-# ---------------------------------------------------------------------------
-
-
-def _load_wav(path: str, target_sr: int = _FA_SR) -> np.ndarray:
-    """Load WAV as float32 mono, linear-resample to target_sr."""
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-    if sr != target_sr:
-        n_out = int(len(audio) * target_sr / sr)
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-    return audio
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    """Write float32 as 16-bit PCM WAV."""
-    import soundfile as sf
-
-    audio_int16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-    sf.write(str(path), audio_int16, sr, subtype="PCM_16")
 
 
 # ---------------------------------------------------------------------------
@@ -239,25 +210,19 @@ class FACodecAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         enc_f = _ENC_INT8 if self._quantized else _ENC_FP32
         tim_f = _TIMBRE_INT8 if self._quantized else _TIMBRE_FP32
         qnt_f = _QUANT_INT8 if self._quantized else _QUANT_FP32
         dec_f = _DEC_INT8 if self._quantized else _DEC_FP32
 
-        enc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=enc_f)
-        tim_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=tim_f)
-        qnt_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=qnt_f)
-        dec_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=dec_f)
+        enc_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=enc_f, revision=_HF_REVISION)
+        tim_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=tim_f, revision=_HF_REVISION)
+        qnt_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=qnt_f, revision=_HF_REVISION)
+        dec_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=dec_f, revision=_HF_REVISION)
 
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         self._enc_sess = ort.InferenceSession(enc_path, sess_options=sess_opts, providers=providers)
@@ -334,8 +299,8 @@ class FACodecAdapter(VoiceClonerBase):
         """
         self._ensure_models()
 
-        src_wav = _load_wav(str(audio), target_sr=_FA_SR)
-        ref_wav = _load_wav(str(reference_voice), target_sr=_FA_SR)
+        src_wav = load_wav(str(audio), target_sr=_FA_SR)
+        ref_wav = load_wav(str(reference_voice), target_sr=_FA_SR)
 
         # 1. Encode
         src_feats = self._encode(src_wav)   # (1, 256, T_src)
@@ -362,7 +327,7 @@ class FACodecAdapter(VoiceClonerBase):
         waveform = self._decode(src_vq_ids, ref_spk_embs)  # (N,)
 
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, waveform, sr=_FA_SR)
+        save_wav(out_path, waveform, sr=_FA_SR)
         return out_path
 
 
@@ -378,7 +343,7 @@ register_engine(
             "FACodec (NaturalSpeech 3): factorised codec VC — convolutional encoder, "
             "disentangled VQ (prosody/content/timbre/acoustic), "
             "zero-shot timbre-swap via TransformerEncoder timbre extractor + AdaIN decoder. "
-            "16 kHz. ONNX artifacts from TigreGotico/voiceclonnx-facodec. "
+            "16 kHz. ONNX artifacts from voiceclonnx/facodec. "
             "(Ju et al., ICML 2024, Apache-2.0 weights)"
         ),
         extras="",

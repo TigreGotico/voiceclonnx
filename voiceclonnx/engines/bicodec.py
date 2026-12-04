@@ -34,7 +34,7 @@ The ``content_split`` constructor parameter controls an experimental path
 where partial global tokens from the source are retained; the default (all
 global tokens from reference) is the recommended recipe per the issue spec.
 
-ONNX components (TigreGotico/voiceclonnx-bicodec)
+ONNX components (voiceclonnx/bicodec)
 --------------------------------------------
 - ``wav2vec2_encoder.onnx``  : (1, N) float32 → (1, T, 1024) float32
 - ``semantic_encoder.onnx``  : (1, T, 1024) float32 → (1, T2) int64
@@ -61,23 +61,24 @@ References
 - https://github.com/SparkAudio/Spark-TTS
 - https://arxiv.org/abs/2503.01710
 - https://huggingface.co/SparkAudio/Spark-TTS-0.5B
-- https://huggingface.co/TigreGotico/voiceclonnx-bicodec
+- https://huggingface.co/voiceclonnx/bicodec
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 # BiCodec operates at 16 kHz
 _BC_SR = 16000
 
 # HF repo for the exported ONNX artifacts
-_HF_REPO_ID = "TigreGotico/voiceclonnx-bicodec"
+_HF_REPO_ID = "voiceclonnx/bicodec"
+_HF_REVISION = "e123ff4fc981a83f3034f37f3aa8bd75ccae5f7a"
 
 # File names inside the HF repo (fp32 and INT8 variants)
 _W2V_FP32 = "wav2vec2_encoder.onnx"
@@ -90,36 +91,6 @@ _MEL_FB = "mel_filterbank.npy"
 _MEL_CFG = "mel_config.json"
 _DEC_FP32 = "decoder.onnx"
 _DEC_INT8 = "decoder_q8.onnx"
-
-
-# ---------------------------------------------------------------------------
-# Audio I/O helpers
-# ---------------------------------------------------------------------------
-
-
-def _load_wav(path: str, target_sr: int = _BC_SR) -> np.ndarray:
-    """Load *path* as float32 mono, linear-resample to *target_sr*."""
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-    if sr != target_sr:
-        n_out = int(len(audio) * target_sr / sr)
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-    return audio
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    """Write *audio* float32 as 16-bit PCM WAV to *path*."""
-    import soundfile as sf
-
-    audio_int16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-    sf.write(str(path), audio_int16, sr, subtype="PCM_16")
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +162,7 @@ def _extract_features_chunked(
 ) -> np.ndarray:
     """Run wav2vec2_encoder on *wav* in overlapping chunks.
 
-    BiCodec's Wav2Vec2 encoder (300 MB+) degrades on long sequences as an
+    BiCodec's Wav2Vec2 encoder degrades on long sequences as an
     ONNX model; processing in 2-second chunks (0.25 s overlap) avoids the
     quality degradation pattern common to large WavLM/Wav2Vec2-based encoders.
 
@@ -305,10 +276,7 @@ class BiCodecAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         import json
 
@@ -318,22 +286,19 @@ class BiCodecAdapter(VoiceClonerBase):
         glob_file = _GLOB_INT8 if q else _GLOB_FP32
         dec_file = _DEC_INT8 if q else _DEC_FP32
 
-        w2v_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=w2v_file)
-        sem_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=sem_file)
-        glob_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=glob_file)
-        mel_fb_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=_MEL_FB)
-        mel_cfg_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=_MEL_CFG)
-        dec_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=dec_file)
+        w2v_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=w2v_file, revision=_HF_REVISION)
+        sem_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=sem_file, revision=_HF_REVISION)
+        glob_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=glob_file, revision=_HF_REVISION)
+        mel_fb_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=_MEL_FB, revision=_HF_REVISION)
+        mel_cfg_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=_MEL_CFG, revision=_HF_REVISION)
+        dec_path = hf_hub_download(repo_id=_HF_REPO_ID, filename=dec_file, revision=_HF_REVISION)
 
         # Load mel filterbank (numpy, no ORT needed)
         self._mel_fb = np.load(mel_fb_path).astype(np.float32)  # (num_mels, n_fft//2+1)
         with open(mel_cfg_path) as f:
             self._mel_cfg = json.load(f)
 
-        sess_opts = ort.SessionOptions()
-        n_threads = os.cpu_count() or 4
-        sess_opts.inter_op_num_threads = n_threads
-        sess_opts.intra_op_num_threads = n_threads
+        sess_opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         self._w2v_sess = ort.InferenceSession(w2v_path, sess_options=sess_opts, providers=providers)
@@ -464,8 +429,8 @@ class BiCodecAdapter(VoiceClonerBase):
         """
         self._ensure_models()
 
-        src_wav = _load_wav(str(audio), target_sr=_BC_SR)
-        ref_wav = _load_wav(str(reference_voice), target_sr=_BC_SR)
+        src_wav = load_wav(str(audio), target_sr=_BC_SR)
+        ref_wav = load_wav(str(reference_voice), target_sr=_BC_SR)
 
         # 1. Mel spectrograms (numpy filterbank)
         ref_mel = self._wav_to_mel(ref_wav)   # (1, 128, T_mel_ref)
@@ -480,7 +445,7 @@ class BiCodecAdapter(VoiceClonerBase):
         waveform = self._decode(src_semantic, ref_global)  # (samples,) float32
 
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, waveform, sr=_BC_SR)
+        save_wav(out_path, waveform, sr=_BC_SR)
         return out_path
 
 
@@ -498,7 +463,7 @@ register_engine(
             "ECAPA-TDNN + Perceiver + FSQ → 32 global tokens (timbre). "
             "VC: swap global tokens from reference, decode. "
             "Zero-shot any-to-any VC at 16 kHz. "
-            "ONNX artifacts from TigreGotico/voiceclonnx-bicodec. "
+            "ONNX artifacts from voiceclonnx/bicodec. "
             "(SparkAudio 2025, CC BY-NC-SA 4.0 weights, Apache-2.0 code)"
         ),
         extras="",

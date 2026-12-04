@@ -1,8 +1,12 @@
 # API reference
+<!-- agent-hint
+covers: VoiceCloner, VoiceClonerBase, EngineEntry, the registry functions
+verify: python -c "import inspect, voiceclonnx as v; from voiceclonnx.engines.base import EngineEntry as E; assert set(v.__all__) == {'VoiceCloner', 'ENGINE_REGISTRY', 'EngineEntry', 'VoiceClonerBase', 'get_engine', 'register_engine'}; assert list(E.__dataclass_fields__) == ['alias', 'adapter_class', 'description', 'extras', 'onnx_native']; assert inspect.signature(v.VoiceCloner).parameters['engine'].default == 'chatterbox'"
+-->
 
 ## `voiceclonnx.VoiceCloner`
 
-The public facade. All engines are accessed through this class.
+This is the public facade. Access all engines through this class.
 
 ```python
 from voiceclonnx import VoiceCloner
@@ -22,15 +26,14 @@ VoiceCloner(engine: str = "chatterbox", **cfg)
 Raises `KeyError` if `engine` is not in the registry; the error message lists
 all known aliases.
 
-Engine-specific kwargs vary per engine — see [engines/](engines/) for the full
+Engine-specific kwargs vary per engine. See [engines/](engines/) for the full
 list per engine. Common examples:
 
 | kwarg | Engines | Description |
 |-------|---------|-------------|
-| `quantized=True` | all except `chatterbox` | Load INT8 `*_q8.onnx` variants |
-| `exaggeration=0.5` | `chatterbox` | Voice conditioning strength |
+| `quantized=True` | all | Load INT8 `*_q8.onnx` variants |
+| `providers=[...]` | `chatterbox` | onnxruntime execution providers |
 | `k=4` | `knnvc`, `focalcodec` | Number of nearest neighbours |
-| `gl_iters=32` | `openvoice` | Griffin-Lim iterations |
 | `ode_steps=10` | `cosyvoice` | ODE Euler steps for flow decoder |
 | `default_model=...` | `rvc` | Default voice model path |
 
@@ -51,10 +54,10 @@ Convert the voice in `audio` to sound like `reference_voice`.
 | Parameter | Description |
 |-----------|-------------|
 | `audio` | Path to the source WAV file. Any sample rate; 16-bit PCM recommended. |
-| `reference_voice` | Path to a short (5–30 s) reference WAV providing the target speaker identity. For `rvc`: path to an `.onnx` voice model or HF repo ID — **not** an audio file. |
+| `reference_voice` | Path to a reference WAV that gives the target speaker identity. For `rvc`: path to an `.onnx` voice model or HF repo ID, **not** an audio file. |
 | `out_path` | Destination path for the converted 16-bit WAV. Defaults to `audio` with `_converted` suffix in the same directory. |
 
-Returns the path to the written output file.
+Returns the path to the written output file. The file is 16-bit PCM WAV at the engine output rate.
 
 ### Properties
 
@@ -108,7 +111,7 @@ Returns `self._sample_rate`.
 
 ## `voiceclonnx.engines.base.EngineEntry`
 
-Frozen-style dataclass describing one registered engine.
+Dataclass that describes one registered engine.
 
 ```python
 from voiceclonnx.engines.base import EngineEntry
@@ -119,7 +122,7 @@ from voiceclonnx.engines.base import EngineEntry
 | `alias` | `str` | Registry key (e.g. `"facodec"`) |
 | `adapter_class` | `Type[VoiceClonerBase]` | The adapter class |
 | `description` | `str` | Human-readable one-line description |
-| `extras` | `str` | pip extras key |
+| `extras` | `str` | Free-text field. No built-in engine sets it, and voiceclonnx has no per-engine extras. |
 | `onnx_native` | `bool` | `True` for all built-in engines |
 
 ---
@@ -132,7 +135,7 @@ from voiceclonnx.engines.base import ENGINE_REGISTRY, register_engine, get_engin
 
 ### `ENGINE_REGISTRY`
 
-`Dict[str, EngineEntry]` — the live registry dict. Populated by importing engine
+`Dict[str, EngineEntry]`, the live registry dict. It is populated by importing engine
 adapter modules (done automatically in `voiceclonnx/__init__.py` for all 10
 built-in engines).
 
@@ -182,11 +185,13 @@ register_engine(EngineEntry(
     alias="my-engine",
     adapter_class=MyAdapter,
     description="My custom engine",
-    extras="my-engine",
     onnx_native=True,
 ))
 ```
 
 Then add the auto-import to `voiceclonnx/__init__.py`. For a full walkthrough
-of the export → parity → quantize → push → adapter pipeline, see
+of the export, parity check, quantize, push, and adapter pipeline, see
 [converting.md](converting.md).
+
+---
+[Home](index.md) · [QUANTS →](QUANTS.md)

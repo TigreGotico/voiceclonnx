@@ -29,7 +29,7 @@ numpy — no torch at inference.
   is ``None`` or empty.
 
 Base models (shared ContentVec encoder + RMVPE F0 predictor):
-  ``TigreGotico/voiceclonnx-rvc`` (public, MIT)
+  ``voiceclonnx/rvc`` (public, MIT)
 
 Voice models are user-supplied (community .pth files converted to ONNX via
 ``convert_rvc_model.py``, or pulled from HF repos that redistribute ONNX
@@ -47,13 +47,13 @@ References
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
-from voiceclonnx.engines.base import EngineEntry, VoiceClonerBase, register_engine
+from voiceclonnx.engines.base import cpu_session_options, EngineEntry, register_engine, VoiceClonerBase
+from voiceclonnx.audio import load_wav, save_wav
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -64,7 +64,8 @@ _RVC_INPUT_SR = 16000  # ContentVec/RMVPE input: 16 kHz
 _RVC_HOP = 320         # 320-sample hop → 50 Hz feature rate at 16 kHz
 
 # HF repo holding shared base models (ContentVec + RMVPE)
-_HF_BASE_REPO = "TigreGotico/voiceclonnx-rvc"
+_HF_BASE_REPO = "voiceclonnx/rvc"
+_HF_REVISION = "cbfbabdabe6a1414292bade8f857fb6074abf130"
 
 # Filenames within the base repo
 _CONTENTVEC_FP32 = "contentvec_768l12.onnx"
@@ -79,36 +80,6 @@ _RMVPE_HOP = 160          # 10 ms hop at 16 kHz
 _RMVPE_WIN = 1024
 _RMVPE_FMIN = 30.0
 _RMVPE_FMAX = 8000.0
-
-
-# ---------------------------------------------------------------------------
-# Audio I/O helpers
-# ---------------------------------------------------------------------------
-
-
-def _load_wav(path: str, target_sr: int = _RVC_INPUT_SR) -> np.ndarray:
-    """Load *path* as float32 mono at *target_sr* Hz."""
-    import soundfile as sf
-
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=False)
-    if audio.ndim > 1:
-        audio = audio.mean(axis=1)
-    if sr != target_sr:
-        n_out = int(len(audio) * target_sr / sr)
-        audio = np.interp(
-            np.linspace(0, len(audio) - 1, n_out),
-            np.arange(len(audio)),
-            audio,
-        ).astype(np.float32)
-    return audio
-
-
-def _save_wav(path: str, audio: np.ndarray, sr: int) -> None:
-    """Write float32 *audio* as 16-bit PCM WAV at *sr* Hz."""
-    import soundfile as sf
-
-    audio_int16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-    sf.write(str(path), audio_int16, sr, subtype="PCM_16")
 
 
 # ---------------------------------------------------------------------------
@@ -252,8 +223,8 @@ class RVCAdapter(VoiceClonerBase):
     (``net_g``).  The ``reference_voice`` parameter accepts:
 
     * A **local path** to a converted ``.onnx`` RVC voice model.
-    * A **Hugging Face repo ID** (``owner/repo-name``), from which the
-      ``model.onnx`` file is downloaded automatically.
+    * A **Hugging Face reference** ``owner/repo[@revision][::filename.onnx]``.
+      The filename defaults to ``model.onnx``.
     * ``None`` / empty string → falls back to ``default_model`` config key or
       the built-in demo voice.
 
@@ -267,8 +238,8 @@ class RVCAdapter(VoiceClonerBase):
         ``reference_voice`` is ``None``.  Set in config or at construction.
     quantized:
         If ``True``, use INT8 quantized ContentVec / RMVPE base models.
-        **Not recommended for production** — INT8 degrades WER significantly
-        (benchmark: 69% int8 vs 38% fp32).  See demo/QUANTS.md.
+        **Not recommended for production.** docs/QUANTS.md gives the fp32
+        and INT8 WER.
     sample_rate:
         Override the output sample rate (Hz).  RVC v2 models typically output
         40000 Hz (40k) or 48000 Hz (48k).  The adapter reads this from the
@@ -323,21 +294,15 @@ class RVCAdapter(VoiceClonerBase):
                 "Install it with: pip install voiceclonnx[rvc]"
             ) from exc
 
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as exc:
-            raise ImportError("huggingface_hub is required.") from exc
+        from huggingface_hub import hf_hub_download
 
         cv_file = _CONTENTVEC_INT8 if self._quantized else _CONTENTVEC_FP32
         rmvpe_file = _RMVPE_INT8 if self._quantized else _RMVPE_FP32
 
-        cv_path = hf_hub_download(repo_id=_HF_BASE_REPO, filename=cv_file)
-        rmvpe_path = hf_hub_download(repo_id=_HF_BASE_REPO, filename=rmvpe_file)
+        cv_path = hf_hub_download(repo_id=_HF_BASE_REPO, filename=cv_file, revision=_HF_REVISION)
+        rmvpe_path = hf_hub_download(repo_id=_HF_BASE_REPO, filename=rmvpe_file, revision=_HF_REVISION)
 
-        opts = ort.SessionOptions()
-        n = os.cpu_count() or 4
-        opts.inter_op_num_threads = n
-        opts.intra_op_num_threads = n
+        opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         self._cv_sess = ort.InferenceSession(cv_path, sess_options=opts, providers=providers)
@@ -358,10 +323,7 @@ class RVCAdapter(VoiceClonerBase):
 
         onnx_path = self._resolve_model_path(model_ref)
 
-        opts = ort.SessionOptions()
-        n = os.cpu_count() or 4
-        opts.inter_op_num_threads = n
-        opts.intra_op_num_threads = n
+        opts = cpu_session_options()
         providers = ["CPUExecutionProvider"]
 
         sess = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=providers)
@@ -379,59 +341,31 @@ class RVCAdapter(VoiceClonerBase):
     def _resolve_model_path(self, model_ref: str) -> Path:
         """Resolve *model_ref* to a local .onnx path.
 
-        Accepts:
-        - Local file path (absolute or relative)
-        - HF repo ID ``owner/repo`` → downloads the first suitable .onnx
-        - ``owner/repo::filename.onnx`` → downloads a specific file from the repo
+        Accepts a local ``.onnx`` path, or a Hugging Face reference
+        ``owner/repo[@revision][::filename.onnx]``. The filename defaults to
+        ``model.onnx``; the revision defaults to the repo's main branch.
         """
-        # Handle explicit file syntax: "owner/repo::filename.onnx"
-        if "::" in str(model_ref):
-            repo_id, filename = str(model_ref).split("::", 1)
-            try:
-                from huggingface_hub import hf_hub_download
-                return Path(hf_hub_download(repo_id=repo_id, filename=filename))
-            except Exception as exc:
-                raise FileNotFoundError(
-                    f"Could not download {filename!r} from {repo_id!r}: {exc}"
-                ) from exc
-
         p = Path(model_ref)
         if p.exists() and p.suffix == ".onnx":
             return p
 
-        # Check if it looks like a HF repo ID (contains exactly one slash,
-        # no .onnx extension, does not start with / or .)
-        if (
-            "/" in str(model_ref)
-            and not p.exists()
-            and not str(model_ref).startswith(".")
-        ):
-            try:
-                from huggingface_hub import hf_hub_download, list_repo_files
-                # Try common filenames first
-                for candidate in ("model.onnx", "net_g.onnx", "voice.onnx"):
-                    try:
-                        return Path(hf_hub_download(repo_id=model_ref, filename=candidate))
-                    except Exception:
-                        pass
-                # Fall back to the first .onnx file in the repo
-                repo_files = list(list_repo_files(model_ref))
-                onnx_files = [f for f in repo_files if f.endswith(".onnx")
-                              and not any(skip in f for skip in ("rmvpe", "vec", "hubert", "contentvec"))]
-                if onnx_files:
-                    return Path(hf_hub_download(repo_id=model_ref, filename=onnx_files[0]))
-                raise FileNotFoundError(f"No .onnx voice model found in repo {model_ref!r}")
-            except FileNotFoundError:
-                raise
-            except Exception as exc:
-                raise FileNotFoundError(
-                    f"Could not find or download RVC model from {model_ref!r}: {exc}"
-                ) from exc
+        repo_part, _, filename = str(model_ref).partition("::")
+        repo_id, _, revision = repo_part.partition("@")
+        if "/" not in repo_id or repo_id.startswith((".", "/")):
+            raise FileNotFoundError(
+                f"RVC voice model not found: {model_ref!r}. Pass a local .onnx path "
+                "or a Hugging Face reference owner/repo[@revision][::filename.onnx]."
+            )
+        filename = filename or "model.onnx"
+        from huggingface_hub import hf_hub_download
 
-        raise FileNotFoundError(
-            f"RVC voice model not found: {model_ref!r}. "
-            "Pass a local .onnx path or a Hugging Face repo ID (owner/repo)."
-        )
+        try:
+            return Path(hf_hub_download(repo_id=repo_id, filename=filename, revision=revision or None))
+        except Exception as exc:
+            raise FileNotFoundError(
+                f"Could not download {filename!r} from {repo_id!r}: {exc}. "
+                "Name the voice file with owner/repo::filename.onnx."
+            ) from exc
 
     # ------------------------------------------------------------------
     # Feature extraction (ContentVec)
@@ -441,7 +375,7 @@ class RVCAdapter(VoiceClonerBase):
         """Run ContentVec encoder; return (T, 768) features.
 
         Supports two community ONNX formats:
-        - TigreGotico/voiceclonnx-rvc export: input ``input_values`` (1, T),
+        - voiceclonnx/rvc export: input ``input_values`` (1, T),
           optional ``attention_mask`` (1, T); output ``hidden_states`` (1, T, 768)
         - ozada/onnx_rvc vec-768-layer-12 format: input ``source`` (1, 1, T);
           output ``embed`` (1, T, 768)
@@ -614,7 +548,7 @@ class RVCAdapter(VoiceClonerBase):
         self._ensure_net_g(model_ref)
 
         # Load source audio at 16 kHz (ContentVec / RMVPE input rate)
-        src_wav = _load_wav(str(audio), target_sr=_RVC_INPUT_SR)
+        src_wav = load_wav(str(audio), target_sr=_RVC_INPUT_SR)
 
         # 1. Extract ContentVec features
         features = self._extract_features(src_wav)   # (T, 768)
@@ -631,7 +565,7 @@ class RVCAdapter(VoiceClonerBase):
 
         # 5. Write output
         out_path = str(Path(out_path).resolve())
-        _save_wav(out_path, waveform, sr=self._sample_rate)
+        save_wav(out_path, waveform, sr=self._sample_rate)
         return out_path
 
 
@@ -647,7 +581,7 @@ register_engine(
             "RVC (Retrieval-based Voice Conversion): ContentVec encoder + RMVPE F0 predictor "
             "+ VITS-based synthesizer.  Any-to-ONE: the target speaker is baked into the model. "
             "reference_voice = path to an RVC .onnx voice model or HF repo ID.  "
-            "Base models from TigreGotico/voiceclonnx-rvc (MIT).  "
+            "Base models from voiceclonnx/rvc (MIT).  "
             "(RVC-Project, MIT license)"
         ),
         extras="",
