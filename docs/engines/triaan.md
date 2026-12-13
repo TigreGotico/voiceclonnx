@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py triaan
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** MIT
-**Model:** [voiceclonnx/triaan-vc](https://huggingface.co/voiceclonnx/triaan-vc)
+**Model:** [OpenVoiceOS-Model-Exports/triaan-vc](https://huggingface.co/OpenVoiceOS-Model-Exports/triaan-vc)
 
 ---
 

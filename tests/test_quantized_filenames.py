@@ -232,7 +232,7 @@ class TestTriaanFilenames:
 
 
 # ---------------------------------------------------------------------------
-# Tests: chatterbox — quantized=True loads _q8 files from voiceclonnx/chatterbox
+# Tests: chatterbox — quantized=True loads _q8 files from OpenVoiceOS-Model-Exports/chatterbox
 # ---------------------------------------------------------------------------
 
 

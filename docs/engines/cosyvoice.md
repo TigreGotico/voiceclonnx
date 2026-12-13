@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py cosyvoice
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** Apache-2.0
-**Model:** [voiceclonnx/cosyvoice](https://huggingface.co/voiceclonnx/cosyvoice)
+**Model:** [OpenVoiceOS-Model-Exports/cosyvoice](https://huggingface.co/OpenVoiceOS-Model-Exports/cosyvoice)
 
 ---
 

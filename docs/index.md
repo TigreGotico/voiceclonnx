@@ -91,11 +91,11 @@ The codec splits speech into separate parts, for example content and timbre. The
 
 ### Any-to-one: `rvc`
 
-- `rvc`: RVC. The target speaker is in a voice model, so `reference_voice` is a path to an `.onnx` voice model or an HF repo ID, not an audio file. The ContentVec and RMVPE base models download from `voiceclonnx/rvc`. The output rate is 40 or 48 kHz, from the voice model.
+- `rvc`: RVC. The target speaker is in a voice model, so `reference_voice` is a path to an `.onnx` voice model or an HF repo ID, not an audio file. The ContentVec and RMVPE base models download from `OpenVoiceOS-Model-Exports/rvc`. The output rate is 40 or 48 kHz, from the voice model.
 
 ## Weight licences
 
-Each engine downloads its ONNX models from a public `voiceclonnx/<engine>` repo on Hugging Face, at a pinned revision. Three engines use another repo name: `openvoice` uses `voiceclonnx/openvoice-v2`, `knnvc` uses `voiceclonnx/knn-vc` and `triaan` uses `voiceclonnx/triaan-vc`. The `license` field of each repo card names the upstream weight licence. The repos hold no upstream LICENSE file. `voiceclonnx/cosyvoice` has no card and no `license` field. Whether a licence fits a use case is the user's decision. [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated) gives the policy.
+Each engine downloads its ONNX models from a public `OpenVoiceOS-Model-Exports/<engine>` repo on Hugging Face, at a pinned revision. Three engines use another repo name: `openvoice` uses `OpenVoiceOS-Model-Exports/openvoice-v2`, `knnvc` uses `OpenVoiceOS-Model-Exports/knn-vc` and `triaan` uses `OpenVoiceOS-Model-Exports/triaan-vc`. The `license` field of each repo card names the upstream weight licence. The repos hold no upstream LICENSE file. `OpenVoiceOS-Model-Exports/cosyvoice` has no card and no `license` field. Whether a licence fits a use case is the user's decision. [converting.md](converting.md#weight-license-policy-publish-with-the-license-stated) gives the policy.
 
 | Engine | Upstream licence | Upstream source |
 |--------|------------------|-----------------|
