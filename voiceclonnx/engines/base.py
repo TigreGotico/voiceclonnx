@@ -13,6 +13,8 @@ inference session management) belongs in the engine package itself.
 
 from __future__ import annotations
 
+import os
+import warnings
 from dataclasses import dataclass
 from typing import Dict, Type
 
@@ -54,6 +56,17 @@ def get_engine(alias: str) -> EngineEntry:
     return ENGINE_REGISTRY[alias]
 
 
+def cpu_session_options():
+    """onnxruntime SessionOptions with one thread per CPU core."""
+    import onnxruntime as ort
+
+    opts = ort.SessionOptions()
+    n = os.cpu_count() or 4
+    opts.inter_op_num_threads = n
+    opts.intra_op_num_threads = n
+    return opts
+
+
 # ---------------------------------------------------------------------------
 # Adapter base class
 # ---------------------------------------------------------------------------
@@ -67,13 +80,20 @@ class VoiceClonerBase:
     Parameters
     ----------
     **cfg:
-        Engine-specific keyword arguments forwarded to the underlying model.
+        Keyword arguments that the subclass does not accept. Each one causes
+        a :class:`UserWarning`, so a misspelled or unsupported option is visible.
     """
 
     #: Override in subclass to expose the true output sample rate.
     _sample_rate: int = 16000
 
     def __init__(self, **cfg):
+        for key in cfg:
+            warnings.warn(
+                f"{type(self).__name__} ignores unknown config key {key!r}",
+                UserWarning,
+                stacklevel=3,
+            )
         self._cfg = cfg
 
     def clone_voice(

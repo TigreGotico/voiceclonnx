@@ -29,7 +29,7 @@ the source utterance spoken in the reference voice, as that engine hears it.
 | bicodec | 12% | [`outputs/bicodec__aria.wav`](outputs/bicodec__aria.wav) | [`outputs/bicodec__sonia.wav`](outputs/bicodec__sonia.wav) |
 | knnvc | 12–15% | [`outputs/knnvc__aria.wav`](outputs/knnvc__aria.wav) | [`outputs/knnvc__sonia.wav`](outputs/knnvc__sonia.wav) |
 | focalcodec | 15–19% | [`outputs/focalcodec__aria.wav`](outputs/focalcodec__aria.wav) | [`outputs/focalcodec__sonia.wav`](outputs/focalcodec__sonia.wav) |
-| lscodec | ~35% | [`outputs/lscodec__aria.wav`](outputs/lscodec__aria.wav) | [`outputs/lscodec__sonia.wav`](outputs/lscodec__sonia.wav) |
+| lscodec | 35% | [`outputs/lscodec__aria.wav`](outputs/lscodec__aria.wav) | [`outputs/lscodec__sonia.wav`](outputs/lscodec__sonia.wav) |
 
 Any-to-ONE engines convert to a fixed voice model instead of a reference wav
 (one column per demo model):
@@ -48,6 +48,17 @@ committing a converted wav redistributes no model weights.
 faster-whisper and scored against the known source text (WER gate ≤ 40%);
 the table doubles as a transcript index. Regenerate with
 `python demo/verify_demos.py` after changing demos.
+
+The WER column in this page comes from `VERIFICATION.md`. It scores the
+committed clips in `outputs/`. The fp32 WER in
+[`docs/QUANTS.md`](../docs/QUANTS.md) comes from
+[`quants.json`](quants.json), which `compare_quants.py` writes from a fresh
+run of the current engine code.
+
+The `lscodec` clips in `outputs/` are older
+than that run, so the two values for `lscodec` are different (35% and 4%).
+For the WER of the current code, use `docs/QUANTS.md`. Regenerate the clips
+and run `verify_demos.py` again to make the two pages agree.
 
 ## Regenerating
 
