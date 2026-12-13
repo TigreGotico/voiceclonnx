@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py facodec
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** Apache-2.0
-**Model:** [voiceclonnx/facodec](https://huggingface.co/voiceclonnx/facodec)
+**Model:** [OpenVoiceOS-Model-Exports/facodec](https://huggingface.co/OpenVoiceOS-Model-Exports/facodec)
 
 ---
 

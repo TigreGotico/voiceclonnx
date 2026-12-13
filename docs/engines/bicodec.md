@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py bicodec
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** CC BY-NC-SA 4.0 weights (non-commercial only); code Apache-2.0
-**Model:** [voiceclonnx/bicodec](https://huggingface.co/voiceclonnx/bicodec)
+**Model:** [OpenVoiceOS-Model-Exports/bicodec](https://huggingface.co/OpenVoiceOS-Model-Exports/bicodec)
 
 ---
 

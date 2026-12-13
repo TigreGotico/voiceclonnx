@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py rvc
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** available for base models (ContentVec + RMVPE); per-voice model is user-supplied
 **License:** MIT (ContentVec) and Apache-2.0 (RMVPE) base models
-**Model:** [voiceclonnx/rvc](https://huggingface.co/voiceclonnx/rvc)
+**Model:** [OpenVoiceOS-Model-Exports/rvc](https://huggingface.co/OpenVoiceOS-Model-Exports/rvc)
 
 ---
 
@@ -21,7 +21,7 @@ separately. `reference_voice` is **not** a reference audio file. It is the
 path to an `.onnx` RVC voice model (local file or HF repo ID).
 
 voiceclonnx hosts the base shared models (ContentVec encoder and RMVPE F0
-predictor) at `voiceclonnx/rvc`. The user supplies per-voice
+predictor) at `OpenVoiceOS-Model-Exports/rvc`. The user supplies per-voice
 `net_g` synthesizers.
 
 ## How it works

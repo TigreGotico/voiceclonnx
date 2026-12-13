@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py openvoice
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** MIT
-**Model:** [voiceclonnx/openvoice-v2](https://huggingface.co/voiceclonnx/openvoice-v2)
+**Model:** [OpenVoiceOS-Model-Exports/openvoice-v2](https://huggingface.co/OpenVoiceOS-Model-Exports/openvoice-v2)
 
 ---
 

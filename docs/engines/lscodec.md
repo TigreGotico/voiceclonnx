@@ -10,7 +10,7 @@ verify: python scripts/check_engine_page.py lscodec
 **Speaker similarity:** [demo/SPEAKER_SIMILARITY.md](../../demo/SPEAKER_SIMILARITY.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** MIT (LSCodec code; WavLM-Large MIT)
-**Model:** [voiceclonnx/lscodec](https://huggingface.co/voiceclonnx/lscodec)
+**Model:** [OpenVoiceOS-Model-Exports/lscodec](https://huggingface.co/OpenVoiceOS-Model-Exports/lscodec)
 
 ---
 

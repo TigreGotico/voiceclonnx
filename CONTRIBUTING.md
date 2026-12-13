@@ -17,7 +17,7 @@ The short version:
    INT8 variants.
 
 4. **Push to HF** — run `python -m conversion.push_models` after dry-run
-   verification. Models go to `voiceclonnx/<engine>`.
+   verification. Models go to `OpenVoiceOS-Model-Exports/<engine>`.
 
 5. **Write the adapter** — subclass `VoiceClonerBase`, implement `clone_voice`,
    call `register_engine`. See [docs/api.md](docs/api.md#adding-a-custom-engine).
@@ -77,7 +77,7 @@ adapter code — inference-time dependencies are `onnxruntime`, `numpy`,
 ## Weight-license policy
 
 Read [docs/converting.md](docs/converting.md#weight-license-policy-publish-with-the-license-stated).
-Every export goes to a public `voiceclonnx/<engine>` HF repo. The model card
+Every export goes to a public `OpenVoiceOS-Model-Exports/<engine>` HF repo. The model card
 states the upstream weight licence. `push_models` prints the licence and refuses
 no export.
 

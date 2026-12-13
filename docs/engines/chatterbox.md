@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py chatterbox
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** MIT ([upstream LICENSE](https://github.com/resemble-ai/chatterbox/blob/master/LICENSE))
-**Model:** [voiceclonnx/chatterbox](https://huggingface.co/voiceclonnx/chatterbox), exported from [onnx-community/chatterbox-onnx](https://huggingface.co/onnx-community/chatterbox-onnx)
+**Model:** [OpenVoiceOS-Model-Exports/chatterbox](https://huggingface.co/OpenVoiceOS-Model-Exports/chatterbox), exported from [onnx-community/chatterbox-onnx](https://huggingface.co/onnx-community/chatterbox-onnx)
 
 ---
 
@@ -41,12 +41,12 @@ conditioning path do not run, so there is no token generation loop.
 
 | File | Source | License |
 |------|--------|---------|
-| `speech_encoder.onnx` | [voiceclonnx/chatterbox](https://huggingface.co/voiceclonnx/chatterbox) | MIT |
+| `speech_encoder.onnx` | [OpenVoiceOS-Model-Exports/chatterbox](https://huggingface.co/OpenVoiceOS-Model-Exports/chatterbox) | MIT |
 | `conditional_decoder.onnx` | same | MIT |
 
-The upstream [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox/blob/master/LICENSE) repository and the [onnx-community/chatterbox-onnx](https://huggingface.co/onnx-community/chatterbox-onnx) card both give the MIT licence. The `voiceclonnx/chatterbox` card gives `apache-2.0`, which does not agree with upstream.
+The upstream [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox/blob/master/LICENSE) repository and the [onnx-community/chatterbox-onnx](https://huggingface.co/onnx-community/chatterbox-onnx) card both give the MIT licence. The `OpenVoiceOS-Model-Exports/chatterbox` card gives `apache-2.0`, which does not agree with upstream.
 
-The fp32 and the INT8 models both download from `voiceclonnx/chatterbox` at a
+The fp32 and the INT8 models both download from `OpenVoiceOS-Model-Exports/chatterbox` at a
 pinned revision.
 
 Models download automatically on first use via `huggingface_hub`.
@@ -58,7 +58,7 @@ Models download automatically on first use via `huggingface_hub`.
 ## INT8 note
 
 Upstream `onnx-community/chatterbox-onnx` ships fp32 only. voiceclonnx
-quantizes the INT8 models and hosts them at `voiceclonnx/chatterbox`. `quantized=True` loads
+quantizes the INT8 models and hosts them at `OpenVoiceOS-Model-Exports/chatterbox`. `quantized=True` loads
 them. [QUANTS.md](../QUANTS.md) gives their WER.
 
 ## WER

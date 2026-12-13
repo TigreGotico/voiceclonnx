@@ -9,7 +9,7 @@ verify: python scripts/check_engine_page.py focalcodec
 **WER:** [demo/VERIFICATION.md](../../demo/VERIFICATION.md)
 **INT8:** `quantized=True`; [QUANTS.md](../QUANTS.md) gives the fp32 and INT8 WER
 **License:** Apache-2.0
-**Model:** [voiceclonnx/focalcodec](https://huggingface.co/voiceclonnx/focalcodec)
+**Model:** [OpenVoiceOS-Model-Exports/focalcodec](https://huggingface.co/OpenVoiceOS-Model-Exports/focalcodec)
 
 ---
 
