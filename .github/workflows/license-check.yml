@@ -3,6 +3,18 @@ name: License Check
 on:
   pull_request:
     branches: [dev, master]
+    paths:
+      - 'pyproject.toml'
+      - 'setup.py'
+      - 'setup.cfg'
+      - 'requirements*.txt'
+      - 'requirements/**'
+      - 'MANIFEST.in'
+      - '**/LICENSE*'
+      - '**/LICENCE*'
+      - '**/NOTICE*'
+      - '**/COPYING*'
+      - '.github/workflows/license-check.yml'
   workflow_dispatch:
 
 concurrency:
@@ -14,3 +26,6 @@ jobs:
     uses: OpenVoiceOS/gh-automations/.github/workflows/license-check.yml@dev
     with:
       install_extras: '[convert,test]'
+      # Both are LGPL and neither is a runtime dependency: edge-tts makes test and
+      # benchmark audio, and soxr comes with librosa in the `convert` extra.
+      exclude_packages: '^(edge-tts|soxr)([=<>!~ @;:]|$)'
