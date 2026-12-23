@@ -28,4 +28,4 @@ jobs:
       install_extras: '[convert,test]'
       # Both are LGPL and neither is a runtime dependency: edge-tts makes test and
       # benchmark audio, and soxr comes with librosa in the `convert` extra.
-      exclude_packages: '^(edge-tts|soxr)([=<>!~ @;:]|$)'
+      exclude_packages: '(?i:^(edge-tts|soxr)([=<>!~ @;:].*)?$)'
