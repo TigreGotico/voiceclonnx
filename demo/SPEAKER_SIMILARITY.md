@@ -34,7 +34,7 @@ directly comparable on the aria/sonia targets and is omitted here.
 | Rank | Engine | Target sim | WER | Notes |
 |---|---|---|---|---|
 | 1 | `focalcodec` | **0.61** | 15–19% | Strongest timbre transfer |
-| 2 | `lscodec` | **0.54** | ~35% | Strong timbre; trades intelligibility |
+| 2 | `lscodec` | **0.54** | 35% (clip), 4% (current) | Strong timbre |
 | 3 | `chatterbox` | **0.54** | 4–8% | Strong timbre **and** intelligibility |
 | 4 | `knnvc` | 0.49 | 12–15% | Strong timbre, lightweight |
 | 5 | `facodec` | 0.44 | **0%** | Best balance (0% WER + good timbre) |
@@ -43,11 +43,16 @@ directly comparable on the aria/sonia targets and is omitted here.
 | 8 | `triaan` | 0.29 | 4% | Moderate, small footprint |
 | 9 | `cosyvoice` | 0.21 | 8% | Modest timbre, cross-lingual |
 
+The WER column comes from [`VERIFICATION.md`](VERIFICATION.md), which scores
+the committed clips. For `lscodec`, the committed clips are older than the
+current engine code. [`docs/QUANTS.md`](../docs/QUANTS.md) gives 4% fp32 WER
+for the current code (source: [`quants.json`](quants.json)).
+
 ## Reading the table
 
 WER and speaker similarity are independent axes. `facodec` and `openvoice` reach
 0% WER with good timbre — the safe all-round choices. `focalcodec` and `lscodec`
-push timbre hardest and accept higher WER for it. Pick by which axis matters more
+push timbre hardest. Pick by which axis matters more
 for your application: intelligibility, or how closely the output matches the
 target voice.
 
@@ -56,5 +61,5 @@ target voice.
 Every engine's ONNX pipeline is checked against its original PyTorch
 implementation: the same source and reference are run through both, and the
 speaker embeddings of the two outputs are compared. Engines ship with that
-agreement at cosine ≥ ~0.9 (for example, `lscodec` ONNX↔torch ≈ 0.97), so the
+agreement, so the
 behaviour you hear is the model's, faithfully reproduced in ONNX.

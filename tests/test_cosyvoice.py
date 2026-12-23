@@ -86,8 +86,8 @@ def test_cosyvoice_ode_steps_stored():
 
 
 def test_load_wav_resamples(tmp_path):
-    """_load_wav must resample from 44100 to 16000."""
-    from voiceclonnx.engines.cosyvoice import _load_wav
+    """load_wav must resample from 44100 to 16000."""
+    from voiceclonnx.audio import load_wav
 
     path = str(tmp_path / "hi.wav")
     n = 44100
@@ -98,21 +98,40 @@ def test_load_wav_resamples(tmp_path):
         wf.setframerate(44100)
         wf.writeframes(data.tobytes())
 
-    audio = _load_wav(path, target_sr=16000)
+    audio = load_wav(path, target_sr=16000)
     assert len(audio) == pytest.approx(16000, rel=0.05)
     assert audio.dtype == np.float32
 
 
 def test_save_wav_16bit(tmp_path):
-    from voiceclonnx.engines.cosyvoice import _save_wav
+    from voiceclonnx.audio import save_wav
 
     path = str(tmp_path / "out.wav")
     audio = np.sin(np.linspace(0, 2 * np.pi, 22050)).astype(np.float32)
-    _save_wav(path, audio, sr=22050)
+    save_wav(path, audio, sr=22050)
 
     with wave.open(path, "rb") as wf:
         assert wf.getsampwidth() == 2
         assert wf.getframerate() == 22050
+
+
+def test_kaldi_fbank_matches_torchaudio():
+    """The CAM++ features equal torchaudio's Kaldi fbank, which CosyVoice uses.
+
+    tests/fixtures/generate_kaldi_fbank.py wrote the reference with torchaudio, from
+    seconds 1 to 3 of demo/source.wav. The features span about 23 nats, so 1e-3 is
+    float32 rounding, not a different frontend.
+    """
+    import soundfile as sf
+
+    from voiceclonnx.engines.cosyvoice import _kaldi_fbank
+
+    root = Path(__file__).resolve().parent.parent
+    expected = np.load(root / "tests" / "fixtures" / "kaldi_fbank_source_1s_to_3s.npy")
+    wav, sr = sf.read(root / "demo" / "source.wav", dtype="float32")
+    got = _kaldi_fbank(wav[16000:48000], sr)
+    assert got.shape == (1, 198, 80)
+    np.testing.assert_allclose(got[0], expected, atol=1e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -341,21 +360,18 @@ def test_project_spk_emb_with_injected_weights():
     np.testing.assert_allclose(proj[0], emb[0, :80], atol=1e-5)
 
 
-def test_project_spk_emb_fallback_no_weights():
-    """Without weights, _project_spk_emb falls back to truncation."""
+def test_project_spk_emb_raises_when_download_fails():
+    """A failed spk_proj.npz download raises; it never falls back to truncation."""
     from voiceclonnx.engines.cosyvoice import CosyVoiceAdapter
 
     adapter = CosyVoiceAdapter()
-    # Ensure no weights set
     if hasattr(adapter, "_spk_proj_w"):
         del adapter._spk_proj_w
 
-    # Mock HF download to fail
     import unittest.mock as mock
-    with mock.patch("huggingface_hub.hf_hub_download", side_effect=Exception("offline")):
-        emb = np.random.randn(1, 192).astype(np.float32)
-        proj = adapter._project_spk_emb(emb)
-    assert proj.shape == (1, 80)
+    with mock.patch("huggingface_hub.hf_hub_download", side_effect=OSError("offline")):
+        with pytest.raises(OSError, match="offline"):
+            adapter._project_spk_emb(np.random.randn(1, 192).astype(np.float32))
 
 
 # ---------------------------------------------------------------------------
